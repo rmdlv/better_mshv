@@ -55,6 +55,9 @@ HEADERS = src/main_ms.h \
  src/HvTxW/config_rpt_all.h \ 
  src/HvTxW/hvtxw.h \
  src/HvTxW/hvqthloc.h \
+ src/HvTxW/hvmeteorscatter.h \
+ src/HvDecodeList/decodefilters.h \
+ src/hvtimesync.h \
  src/HvTxW/hvmsdb.h \
  src/HvTxW/hvinle.h \
  src/HvTxW/hvspinbox.h \
@@ -160,6 +163,8 @@ SOURCES = src/main.cpp \
  src/HvTxW/HvRadioNetW/bcnlistw.cpp \
  src/HvTxW/hvtxw.cpp \
  src/HvTxW/hvqthloc.cpp \
+ src/HvTxW/hvmeteorscatter.cpp \
+ src/hvtimesync.cpp \
  src/HvTxW/hvmsdb.cpp \
  src/HvTxW/hvinle.cpp \
  src/HvTxW/hvspinbox.cpp \

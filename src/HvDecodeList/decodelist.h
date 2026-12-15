@@ -48,7 +48,16 @@ public:
 };*/
 #include "hvtooltip.h"
 #include "hvcty.h"
+#include "decodefilters.h"
+#include <QSet>
 #include "../HvTxW/hvqthloc.h"
+
+struct DecodedDf
+{
+    qint64 dial;
+    int offset;
+    bool hasOffset;
+};
 
 class DecodeList : public QTreeView
 {
@@ -72,6 +81,10 @@ public:
     void SetBackColorTxQsy(bool f);//2.46
     void HideShowWfTxRefreshList();//2.46
     void SetActivityId(QString);
+    void SetLocalCall(const QString &call) { localCall = call; }
+    void SetWorkedCalls(const QSet<QString> &calls) { workedCalls = calls; }
+    void SetDialFrequency(qint64 hz) { dialFrequency = hz; }
+    DecodedDf FrequencyAt(const QModelIndex &index) const;
     //void SetSHAllColl(bool,bool,bool);
 
 signals:
@@ -83,6 +96,7 @@ signals:
     void EmitRxStationInfo(QStringList,int,bool,uint8_t);
     void EmitRxTextForAutoSeq(QStringList);
     void EmitFreqDecListClick(double);
+    void EmitReplyFrequency(const DecodedDf &frequency,const QString &call);
     void EmitUdpDecClr();
     void EmitDetectTextInMsg(QString,QString &);
     void EmitHeaderDoubleClicked();//2.44
@@ -100,7 +114,7 @@ public slots:
     void SetUdpCmdDl(QStringList l); 
     void SetStaticClickOnCallShowCty(bool);
     void SetTimeElapsed(float);//2.33
-    void SetFilter(QStringList,bool*,QStringList,QStringList,QStringList,QStringList,QStringList,QStringList);//2.43   
+    void SetFilter(const DecodeFilters &rules);
     void SetDistUnit(bool); 
     void SetHisCalls(QStringList);
     void SetOtpVerif(QString,uint8_t);//2.76sf
@@ -117,40 +131,22 @@ private:
     bool f_otp_show_msg;
 	bool dsty;
 	bool is_filters_active;	
-	bool f_hide_c[10];
-	bool hide_filter_list;
-	QStringList list_filter;
     bool is_filter_dec;
-	bool f_bgcolor_clr_lst;
-	bool show_filter_list;	
-	bool show_customf_list;
-	QStringList list_customf;
-	bool show_cufspec_list;
-	QStringList list_cufspec;
-	bool show_cufend_list;
-	QStringList list_cufend;
-	bool show_cnyf_list;
-	QStringList list_cnyf;
-	bool show_pfxf_list;
-	QStringList list_pfxf;	
-	bool hide_cnyf_list;
-	QStringList list_hidcnyf;
-	QStringList list_b4qso;
-	//bool f_p_hide_b4qso;
-	
-	void SetFilterParms(QStringList l,QStringList &lc,bool &f);
-	void RefreshFiltHeadColor(bool,bool,bool,bool,bool,bool,bool,bool,bool);
+    bool f_bgcolor_clr_lst;
+    DecodeFilters filters;
+    QSet<QString> workedCalls;
+    QString localCall;
+    qint64 dialFrequency = 0;
+    void RefreshFiltHeadColor();
+    bool PassFilters(const QString &message,bool forme,bool &reply,QString &call);
+    bool IsReceivedRow(const QStringList &row) const;
+    DecodedDf RowFrequency(const QStringList &row) const;
 	bool AllisDigitOrAllisLetter(QString);
 	HvQthLoc THvQthLoc;
 	QString FindHisCall(QString);
-	bool ShowDecode(QString);
-	bool ShowCDecode(QString);
-	bool ShowCSDecode(QString);
-	bool ShowCENDDecode(QString);
-	bool HideB4Qso(QString);
 	QString FindCountry(QString,QString,QString);	
 	QString CalcDistance(QString,QString);
-	bool isNotTxnQsyCq(QString);
+	bool isNotTxnQsyCq(QString) const;
 	
 	//bool f_click_on_call_show_cty;
 	HvToolTip *THvToolTip;
@@ -196,7 +192,6 @@ private:
 	bool s_show_counc;
 	bool f_km_mi;
 	QString s_my_loc;
-	bool is_only_cqrr73_active;
 	QStringList l_hiscals;
 	bool isFromHiscals(QString);
 	void CorrListSize();

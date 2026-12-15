@@ -138,7 +138,7 @@ int main(int argc, char ** argv)
         usleep(300000);	// 10 times
         if (time5.elapsed()>time_ms/2 && f_once) //if (time5.elapsed()>time_ms/2)
         {
-            label->setText(app.translate("main","Starting")+" MSHV");//label->setText(dot+app.translate("main","Starting")+" MSHV"+dot);
+            label->setText(app.translate("main","Starting")+" "+APP_PRODUCT_NAME);
             f_once = false;
             app.processEvents(); //dot.append('.');
         }

@@ -4,11 +4,11 @@
  */
 #include "hvqthloc.h"
 
-static double eltab[22]=
+static const double eltab[22]=
     {
         18.0,15.0,13.0,11.0,9.0,8.0,7.0,6.0,5.3,4.7,4.0,3.3,2.7,2.0,1.5,1.0,0.8,0.6,0.4,0.2,0.0,0.0
     };
-static double daztab[22]=
+static const double daztab[22]=
     {
         21.0,18.0,16.0,15.0,14.0,13.0,12.0,11.0,10.7,10.3,10.0,10.0,10.0,10.0,10.0,10.0,10.0,9.0,9.0,9.0,8.0,8.0
     };
@@ -144,8 +144,9 @@ int HvQthLoc::getDistanceKilometres(const double lon1, const double lat1, const 
     la1=lat1*PI_h/180.0;
     lo2=lon2*PI_h/180.0;
     la2=lat2*PI_h/180.0;
-    // Calculates distance in km
-    return  (int)(acos(cos(la1)*cos(lo1)*cos(la2)*cos(lo2)+cos(la1)*sin(lo1)*cos(la2)*sin(lo2)+sin(la1)*sin(la2)) * EARTH_RADIUS);
+    const double cosine = cos(la1)*cos(lo1)*cos(la2)*cos(lo2)
+                          +cos(la1)*sin(lo1)*cos(la2)*sin(lo2)+sin(la1)*sin(la2);
+    return static_cast<int>(acos(qBound(-1.0,cosine,1.0))*EARTH_RADIUS);
 }
 int HvQthLoc::getDistanceMilles(const double lon1, const double lat1, const double lon2, const double lat2)
 {
@@ -201,98 +202,34 @@ int HvQthLoc::getBeam(const double lon1, const double lat1, const double lon2, c
     /* Convert to degrees */
     return (int)bearing;
 }
-QStringList HvQthLoc::getElAndHot(double UTChours,int dist_km,int az, double dlong1,double dlat1,double dlong2,double dlat2)
+HvQthLoc::SporadicPointing HvQthLoc::getElAndHot(double UTChours,int dist_km,int az,int reverseAz,
+                                                double dlong1,double dlat1,double dlong2,double dlat2)
 {
-    //QString res = "Hot B: ";
-    QStringList res;
-    //res << "0" << "Hot B: ";
-    double el=0.0;
-    double HotA =  0.0;
-    double HotB =  0.0;
-    //double u = 0.0;
-    bool HotABetter=true;
+    if (dist_km == 0) return {0,0,0,true};
 
-    if (dist_km!=0)
+    // The table starts at 500 km and advances in 100 km steps.
+    const double index = qBound(0.0,dist_km/100.0-5.0,20.0);
+    const int lower = static_cast<int>(index);
+    const double fraction = index-lower;
+    const double el = eltab[lower]+fraction*(eltab[lower+1]-eltab[lower]);
+    const double offset = daztab[lower]+fraction*(daztab[lower+1]-daztab[lower]);
+
+    const double lonDifference = remainder(dlong2-dlong1,360.0);
+    const double middleLongitude = dlong1+lonDifference/2.0;
+    const double localHour = fmod(UTChours-middleLongitude/15.0+48.0,24.0);
+    const bool iAmEast = lonDifference > 0.0 || (lonDifference == 0.0 && dlat1 < dlat2);
+    const bool eastWest = (az >= 45 && az < 135) || (az >= 225 && az < 315);
+
+    bool useHotA;
+    if (eastWest)
     {
-    	double u = 0.0;
-        //c++   ==.EQ. !=.NE. >.GT. <.LT. >=.GE. <=.LE.
-        double ndkm=(double)dist_km/100.0;
-        int j=int(ndkm-4.0);
-        if (j<1) j=1;
-        if (j>21)j=21;
-        if (dist_km<500.0)
-            el=18.0;
-        else
-        {
-            u=((double)dist_km-100.0*ndkm)/100.0;
-            //El=(1.0-u)*eltab(j) + u*eltab(j+1)
-            el=(1.0-u)*eltab[j-1] + u*eltab[j+0];
-        }
-
-        //daz=daztab(j) + u * (daztab(j+1)-daztab(j))
-        double daz=daztab[j-1] + u * (daztab[j+0]-daztab[j-1]);
-        //Dmiles=Dkm/1.609344
-
-        double tmid=fmod(UTChours-0.5*(dlong1+dlong2)/15.0+48.0,24.0);
-        bool IamEast=false;
-        if (dlong1<dlong2) IamEast=true;
-        if (dlong1==dlong2 && dlat1>dlat2) IamEast=false;
-
-        int azEast;//baz;
-        if (az<180)
-            azEast=az+180;
-        else
-            azEast=az-180;
-
-        if (IamEast) azEast=az;
-        if ((azEast>=45.0 && azEast<135.0) || (azEast>=225.0 && azEast<315.0))
-        {
-            //! The path will be taken as "east-west".
-            HotABetter=true;
-            if (fabs(tmid-6.0)<6.0) HotABetter=false;
-            if ((dlat1+dlat2)/2.0 < 0.0)
-            {
-                //if((dlat1+dlat2)/2.0 .lt. 0.0) HotABetter=.not.HotABetter
-                if (!HotABetter)
-                    HotABetter = true;
-                else
-                    HotABetter = false;
-            }
-        }
-        else
-        {
-            //! The path will be taken as "north-south".
-            HotABetter=false;
-            if (fabs(tmid-12.0)<6.0) HotABetter=true;
-        }
-        if (IamEast)
-        {
-            HotA = az - daz;
-            HotB = az + daz;
-        }
-        else
-        {
-            HotA = az + daz;
-            HotB = az - daz;
-        }
-        //c++   ==.EQ. !=.NE. >.GT. <.LT. >=.GE. <=.LE.
-        if (HotA<0.0)   HotA=HotA+360.0;
-        if (HotA>360.0) HotA=HotA-360.0;
-        if (HotB<0.0)   HotB=HotB+360.0;
-        if (HotB>360.0) HotB=HotB-360.0;
-
-        //900 continue
-        //naz=nint(Az)
-        //nel=nint(el)
-        //nDmiles=nint(Dmiles)
-        //nDkm=nint(Dkm)
-        //int nHotAz=(int)HotB;
-        //res.at(1).append(QString("%1").arg((int)HotB));
-        //bool nHotABetter=false;
+        const bool morning = localHour > 0.0 && localHour < 12.0;
+        useHotA = (dlat1+dlat2 < 0.0) ? morning : !morning;
     }
-    res << QString("%1").arg((int)el);
-    if (HotABetter) res << "Hot A: "+(QString("%1").arg((int)HotA));
-    else res << "Hot B: "+(QString("%1").arg((int)HotB));
+    else
+        useHotA = localHour > 6.0 && localHour < 18.0;
 
-    return res;
+    const double correction = useHotA == iAmEast ? -offset : offset;
+    return {qRound(el),qRound(az+correction+360.0)%360,
+                       qRound(reverseAz-correction+360.0)%360,useHotA};
 }

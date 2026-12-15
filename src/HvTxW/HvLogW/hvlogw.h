@@ -6,6 +6,7 @@
 #ifndef HVLOGW_H
 #define HVLOGW_H
 
+#include <QSet>
 #include <QWidget>
 #include <QVBoxLayout>
 #include <QFile>
@@ -205,6 +206,7 @@ public:
    	void SetSettings(QString); 
    	QString GetSettings();		
    	void SetMarkTextAllRuleChanged(bool *f,int mode,QString band);
+    void SetWorkedBeforeFilter(bool enabled) { filterWorkedBefore = enabled; }
    	void SetFreqGlobal(QString);
    	void Show_log();
 	QString GetPosXYWH()//2.48
@@ -247,6 +249,7 @@ signals:
    void EmitLoggedQSO(QStringList);
    void EmitAdifRecord(QString);
    void EmitMarkTextLogAll(QStringList,int);
+   void EmitWorkedCalls(const QSet<QString> &calls);
    void EmitUploadSelected(QByteArray);
    void EmitCBEnableAliChanged(bool);
 
@@ -400,6 +403,7 @@ private:
     QPushButton *b_cabrillo_cacel;
     bool f_isCheck[7];
     bool s_allowed_modes;
+    bool filterWorkedBefore = false;
     QString s_mode;
     QString s_band;	
     HvProgressD *THvProgrD; 

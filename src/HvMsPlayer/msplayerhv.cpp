@@ -264,15 +264,13 @@ void MsPlayerHV::SetMsf(bool f)
 {
     s_msf = f; //printf("TX s_msf=%d\n",s_msf);
 }
-void MsPlayerHV::SetOffsetDt(int dt)//2.76.5
+void MsPlayerHV::SetOffsetDt(qint64 dt)//2.76.5
 {
-	s_offset_dt=dt;
+    s_offset_dt.store(static_cast<int>(dt%86400000),std::memory_order_relaxed);
 }
 void MsPlayerHV::GetSsMsAndOffset(int &ss_s,int &ms_s)
 {
-	QTime ctt;//QTime ctt = QTime::currentTime();
-    if (s_offset_dt==0) ctt = QTime::currentTime();
-    else ctt = QTime::currentTime().addMSecs(s_offset_dt);
+    const QTime ctt = QTime::currentTime().addMSecs(s_offset_dt.load(std::memory_order_relaxed));
     ss_s = ctt.toString("ss").toInt();
     ms_s = ctt.toString("zzz").toInt();//"z"<--- error QT > QT5 v5.9.x
 }

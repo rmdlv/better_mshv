@@ -6,9 +6,13 @@
 #define HVTXW_H
 
 #include <QWidget>
+#include <QDateTime>
+#include <QSet>
 
 #include <QLabel>
 #include "../config_str_all.h"
+class QComboBox;
+class QSpinBox;
 class HvLabAutoSeq : public QLabel
 {
     Q_OBJECT
@@ -168,6 +172,10 @@ public:
     void SetMinsigndb(QString);
     void SetDftolerance(QString);
     void SetDataTime(QDateTime);
+    void SetWorkedBeforeFiltering(bool enabled);
+    void TuneFromDf(int offset);
+    void RememberDecodedDf(const QString &call,int offset);
+    void SetSelectedDecodeDf(bool ready,int offset);
     void SetGUbMK(bool);
     void GetCurrentMsg();
     void ModeChanget(int,bool);
@@ -295,8 +303,9 @@ public slots:
     void StopAuto();
 	void SetTxActive(int);
     void SetFont(QFont);
-    void SetFreqTxW(double f);
+
     void SetLogQsoStartDtEqEndDt(bool f);
+    void SetFreqTxW(double f);
     void SetFreqGlobalFromRigCat(QString);
     void SetModeGlobalFromRigCat(QString);
     
@@ -401,7 +410,8 @@ signals:
     void EmitOtpTxKey(QString);//2.76
     void EmitOtpRxMsg(bool);//2.76
     void EmitOtpVerif(QString,uint8_t);//2.76
-    void EmitOffsetDt(int);//2.76.5
+    void EmitWorkedCalls(const QSet<QString> &calls);
+    void EmitTuneSelectedDecode();
     void EmitUpdateFlexMeter(bool,bool,double,double);
  
 private slots:
@@ -512,7 +522,19 @@ private:
     QVBoxLayout *V_l;
     QLabel *l_time;
     QLabel *l_dey;
-    HvSpinBoxDt *sb_dt;
+    bool filterWorkedBefore = false;
+    bool lowerSideband = false;
+    bool catTransmitting = false;
+    bool selectedDecodeDfReady = false;
+    qint64 dfBaseHz = 0;
+    qint64 dfTargetHz = 0;
+    qint64 dfPreviousHz = 0;
+    void SetOperatingFrequency(int id,QString frequency);
+    void SetDfCorrection(int offset,bool fromDecode);
+    void TrackDfDial(qint64 frequency);
+    void ClearDfCorrection();
+    void RefreshDfControls();
+    bool CanTuneDf() const;
     QLabel *l_mycall_loc;
 
     QString AppPath;
@@ -586,7 +608,23 @@ private:
     QLabel *l_beam;
     QLabel *l_el;
     QLabel *l_haz;
+    QLabel *reverseAzimuth;
+    QLabel *reverseElevation;
+    QLabel *reverseHotAzimuth;
+    QComboBox *meteorShower;
+    QSpinBox *meteorHeight;
+    QDateTime pointingUtc;
     QLabel *l_loc_from_db;
+    QWidget *dfMemoryPanel;
+    QLineEdit *dfMemory = nullptr;
+    QPushButton *applyEnteredDf;
+    QPushButton *applySelectedDf;
+    QPushButton *resetAppliedDf;
+    QString dfMemoryContext;
+    void RefreshDfMemoryContext();
+    void ReadDfMemory();
+    void SaveDfMemory();
+    void ResetDf();
     void RfreshDxParm();
 
     QString s_dist;

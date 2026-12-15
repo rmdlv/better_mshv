@@ -7,11 +7,11 @@
 #define _SHKY_H_
 #define _BANDS_H_
 #include "main_ms.h"
+#include "hvtimesync.h"
 
 #include <QScreen>
 #include <QWindow>
 #include <QDesktopWidget>
-#include <QDesktopServices>
 #include <QMimeData>  // For QT5
 
 #define _CONT_NAME_
@@ -131,7 +131,6 @@ Main_Ms::Main_Ms(QString inst0,QWidget * parent)
     s_contest_name = "None";
     s_trmN = "Run 1";
     _stcq_ = "";
-    s_offset_dt=0;
 
     for (int i = 0; i < COUNT_MODE; ++i) auto_decode_all[i] = true;
     auto_decode_all[0]  = false;  //MSK144 and MSK40
@@ -329,8 +328,17 @@ Main_Ms::Main_Ms(QString inst0,QWidget * parent)
     TDecodeList1 = new DecodeList(1,dsty);
     TDecodeList2 = new DecodeList(2,dsty);
     FilterDialog = new HvFilterDialog(dsty,this);//(0) and open() no modal
-    connect(FilterDialog, SIGNAL(EmitSetFilter(QStringList,bool*,QStringList,QStringList,QStringList,QStringList,QStringList,QStringList)),
-            TDecodeList1, SLOT(SetFilter(QStringList,bool*,QStringList,QStringList,QStringList,QStringList,QStringList,QStringList)));
+    connect(FilterDialog,&HvFilterDialog::EmitSetFilter,TDecodeList1,&DecodeList::SetFilter);
+    connect(FilterDialog,&HvFilterDialog::EmitSetFilter,TDecodeList2,&DecodeList::SetFilter);
+    connect(FilterDialog,&HvFilterDialog::EmitSetFilter,this,[this](const DecodeFilters &rules) {
+        THvTxW->SetWorkedBeforeFiltering(rules.usesWorkedBefore());
+    });
+    connect(THvTxW,&HvTxW::EmitWorkedCalls,TDecodeList1,&DecodeList::SetWorkedCalls);
+    connect(THvTxW,&HvTxW::EmitWorkedCalls,TDecodeList2,&DecodeList::SetWorkedCalls);
+    connect(THvTxW,&HvTxW::EmitListHashCalls,this,[this](const QStringList &calls) {
+        TDecodeList1->SetLocalCall(calls.value(0));
+        TDecodeList2->SetLocalCall(calls.value(0));
+    });
     FilterDialog->SetCountries(TDecodeList1->GetCountries());
 
     FontDialog = new HvFontDialog(App_Path,this);
@@ -408,7 +416,6 @@ Main_Ms::Main_Ms(QString inst0,QWidget * parent)
     THvTxW->RefreshOtpKeyMsg();
     connect(THvTxW,SIGNAL(EmitOtpVerif(QString,uint8_t)),TDecodeList1,SLOT(SetOtpVerif(QString,uint8_t)));//2.76sf only to list 1
     //connect(THvTxW,SIGNAL(EmitSFoxVerif(QString)),TDecodeList2,SLOT(SetSFoxVerif(QString)));//2.76sf
-    connect(THvTxW,SIGNAL(EmitOffsetDt(int)),this,SLOT(SetOffsetDt(int)));//2.76sf
     
     connect(pb_flex_panel,SIGNAL(clicked()),THvTxW,SLOT(ShowFlexPanel()));
     connect(THvTxW,SIGNAL(EmitUpdateFlexMeter(bool,bool,double,double)),this,SLOT(UpdateFlexMeter(bool,bool,double,double)));
@@ -421,13 +428,14 @@ Main_Ms::Main_Ms(QString inst0,QWidget * parent)
 
     QAction *Test_tones_m = new QAction(QPixmap(":pic/sine.png"),tr("Generate Messages For Test Tones"),this);
 
-#if defined _WIN32_
+    timeSync = new HvTimeSync(App_Path+"/settings/ntp.ini",this);
+    connect(timeSync,&HvTimeSync::OffsetMeasured,this,[this](qint64 offset) {
+        pendingClockOffset = offset;
+        clockOffsetPending = true;
+        ApplyClockOffset();
+    });
     QAction *SyncTime_m = new QAction(QPixmap(":pic/sync_st.png"),tr("Time Synchronization"),this);
-    connect(SyncTime_m, SIGNAL(triggered()), this, SLOT(SyncTime()));
-#endif
-
-    QAction *OCheckTime_m = new QAction(QPixmap(":pic/sync_ot.png"),tr("Online Time Check"),this);
-    connect(OCheckTime_m, SIGNAL(triggered()), this, SLOT(OnlineTimeCheck()));
+    connect(SyncTime_m,&QAction::triggered,timeSync,&HvTimeSync::exec);
 
     QAction *Font_m = new QAction(QPixmap(":pic/fonts.png"),tr("Font Settings"),this);
     connect(Font_m, SIGNAL(triggered()), FontDialog, SLOT(exec()));
@@ -459,9 +467,10 @@ Main_Ms::Main_Ms(QString inst0,QWidget * parent)
     Option_m->addAction(Txt_colors_m);
     Option_m->addAction(Test_tones_m);
 
-#if defined _WIN32_
     Option_m->addAction(SyncTime_m);
-#endif
+    followMskFrequency = Option_m->addAction(tr("Apply DF when replying in MSK144"));
+    followMskFrequency->setCheckable(true);
+    followMskFrequency->setChecked(false);
 
     //Option_m->addSeparator();
     QMenu *Dlf_m = new QMenu(tr("Decode Lists Options"));
@@ -521,7 +530,7 @@ Main_Ms::Main_Ms(QString inst0,QWidget * parent)
     connect(ac_show_distc,SIGNAL(toggled(bool)),this,SLOT(SetSHAllColl(bool)));//2.72
     connect(ac_show_freqc,SIGNAL(toggled(bool)),this,SLOT(SetSHAllColl(bool)));//2.72
 
-    ac_filter_list = new QAction(QPixmap(":pic/filters.png"),tr("Decode List Filters")+" FT",this);
+    ac_filter_list = new QAction(QPixmap(":pic/filters.png"),tr("Decode List Filters"),this);
     Dlf_m->addAction(ac_filter_list);
     connect(ac_filter_list, SIGNAL(triggered()), FilterDialog, SLOT(exec()));
     connect(TDecodeList1, SIGNAL(EmitHeaderDoubleClicked()), FilterDialog, SLOT(exec()));
@@ -784,8 +793,8 @@ Main_Ms::Main_Ms(QString inst0,QWidget * parent)
 
     connect(THvTxW, SIGNAL(EmitLockTxrx(bool)), MainDisplay, SLOT(SetLockTxrx(bool)));
     connect(THvTxW, SIGNAL(EmitFreqTxW(double)), MainDisplay, SLOT(SetFreqExternal(double)));
-    connect(TDecodeList1, SIGNAL(EmitFreqDecListClick(double)), THvTxW, SLOT(SetFreqTxW(double)));
-    connect(TDecodeList2, SIGNAL(EmitFreqDecListClick(double)), THvTxW, SLOT(SetFreqTxW(double)));
+    connect(TDecodeList1,&DecodeList::EmitFreqDecListClick,THvTxW,&HvTxW::SetFreqTxW);
+    connect(TDecodeList2,&DecodeList::EmitFreqDecListClick,THvTxW,&HvTxW::SetFreqTxW);
 
     connect(THvTxW, SIGNAL(EmitUdpCmdDl(QStringList)), TDecodeList1, SLOT(SetUdpCmdDl(QStringList)));//2.22
     connect(THvTxW, SIGNAL(EmitUdpCmdDl(QStringList)), TDecodeList2, SLOT(SetUdpCmdDl(QStringList)));//2.22
@@ -959,7 +968,6 @@ Main_Ms::Main_Ms(QString inst0,QWidget * parent)
 
     Help_m->addAction(QPixmap(":pic/spot_dx.png"),ShKey[lid][25][1], THvTxW, SLOT(StartEmptySpotDialog()),QKeySequence(tr(ShKey[lid][25][0],ShKey[lid][25][1])));
 
-    Help_m->addAction(OCheckTime_m);
 
     QAction *BcnList = new QAction(QPixmap(":pic/bcn_list.png"),tr("Beacon List"),this);
     Help_m->addAction(BcnList);
@@ -1353,6 +1361,32 @@ Main_Ms::Main_Ms(QString inst0,QWidget * parent)
     FilterDialog->pb_fltrOnOff->setFixedHeight(but_height);
     //FilterDialog->SetHidFLBtOnOff(true);//FilterDialog->pb_fltrOnOff->setHidden(true);
 
+    const auto refreshDial = [this](const QString &dial) {
+        TDecodeList1->SetDialFrequency(dial.toLongLong());
+        TDecodeList2->SetDialFrequency(dial.toLongLong());
+        RefreshDfButton();
+    };
+    connect(THvTxW,&HvTxW::EmitFreqGlobalToDec,this,refreshDial);
+    refreshDial(THvTxW->GetFreqGlobal());
+    for (auto *list : {TDecodeList1,TDecodeList2})
+    {
+        const auto select = [this,list](const QModelIndex &index) {
+            if (index.isValid()) selectedDfList = list;
+            if (selectedDfList == list) RefreshDfButton();
+        };
+        connect(list->selectionModel(),&QItemSelectionModel::currentChanged,this,select);
+        connect(list,&QTreeView::clicked,this,select);
+        connect(&list->model,&QAbstractItemModel::modelReset,this,&Main_Ms::RefreshDfButton);
+        connect(list,&DecodeList::EmitReplyFrequency,this,[this](const DecodedDf &frequency,const QString &call) {
+            if (frequency.hasOffset) THvTxW->RememberDecodedDf(call,frequency.offset);
+            if (followMskFrequency->isChecked()) ApplyDecodeFrequency(frequency);
+        });
+    }
+    connect(THvTxW,&HvTxW::EmitTuneSelectedDecode,this,[this] {
+        if (selectedDfList)
+            ApplyDecodeFrequency(selectedDfList->FrequencyAt(selectedDfList->currentIndex()));
+    });
+
     QHBoxLayout *H_butons = new QHBoxLayout();
     H_butons->setContentsMargins(0,0,0,0);
     H_butons->addWidget(pb_start_rx);
@@ -1727,6 +1761,9 @@ Main_Ms::Main_Ms(QString inst0,QWidget * parent)
     f_decoder_busy = false;
     f_tx_busy = false;
     f_de_active = false;//special flag not same as f_decoder_busy
+    s_offset_dt = timeSync->RestoreCorrection();
+    TMsPlayerHV->SetOffsetDt(s_offset_dt);
+    timeSync->Start();
     //qDebug()<<"W_MAIN START";
 }
 Main_Ms::~Main_Ms()
@@ -1899,7 +1936,7 @@ void Main_Ms::RefreshWindowTitle()
         }
     }
     QString str_t = APP_NAME + InstName;
-    str_t.insert(4," "+band);
+    str_t.insert(QStringLiteral(APP_PRODUCT_NAME).size()," "+band);
     bool jt65emecon = false;//2.74
     if ((s_mode==7 || s_mode==8 || s_mode==9) && s_contest_name =="ARRL Inter. EME Contest") jt65emecon = true;
     if (s_mode==0 || s_mode==11 || s_mode==13 || s_mode==18 || allq65 || jt65emecon)
@@ -2691,6 +2728,8 @@ void Main_Ms::SetRigTxRx(bool f)
 {
 	if (f_tx_busy == f) return;//2.76.7 Protection from background working Clock synchronisation software.  
     f_tx_busy = f;//2.47
+    ApplyClockOffset();
+    RefreshDfButton();
     THvRigControl->SetPtt(f,0);//id 0=All 1=p1 2=p2
     THvTxW->SetTxRxCountAutoSeq(f);//qDebug()<<"SetRigTxRx...................."<<f;
     if (f)
@@ -2708,17 +2747,35 @@ void Main_Ms::SetRigTxRx(bool f)
     }
     if (s_mode==11 || s_mode==13 || s_mode==18 || allq65) ModeMenuStatRefresh(f_de_active);//ft8 and ft4
 }
-void Main_Ms::SetOffsetDt(int dt)//2.76.5
-{ 
-	s_offset_dt=dt; //qDebug()<<s_offset_dt;
-	TMsPlayerHV->SetOffsetDt(dt);
+void Main_Ms::ApplyClockOffset()
+{
+    if (!clockOffsetPending || f_tx_busy) return;
+    clockOffsetPending = false;
+    s_offset_dt = timeSync->ApplyCorrection(pendingClockOffset);
+    TMsPlayerHV->SetOffsetDt(s_offset_dt);
 }
 QDateTime Main_Ms::getDateTime()
 {
-    QDateTime utc_t;//QDateTime utc_t = QDateTime::currentDateTimeUtc().addMSecs(-500);
-    if (s_offset_dt==0) utc_t = QDateTime::currentDateTimeUtc();
-    else utc_t = QDateTime::currentDateTimeUtc().addMSecs(s_offset_dt);
-    return utc_t;
+    return QDateTime::currentDateTimeUtc().addMSecs(s_offset_dt);
+}
+bool Main_Ms::CanApplyDecodeFrequency(const DecodedDf &frequency)
+{
+    return s_mode == 0 && !f_tx_busy && frequency.hasOffset && frequency.offset != 0
+            && frequency.dial > 0 && frequency.dial == THvTxW->GetFreqGlobal().toLongLong();
+}
+void Main_Ms::RefreshDfButton()
+{
+    if (!THvTxW) return;
+    const auto frequency = selectedDfList ? selectedDfList->FrequencyAt(selectedDfList->currentIndex())
+                                          : DecodedDf{};
+    THvTxW->SetSelectedDecodeDf(CanApplyDecodeFrequency(frequency),frequency.offset);
+}
+void Main_Ms::ApplyDecodeFrequency(const DecodedDf &frequency)
+{
+    if (!CanApplyDecodeFrequency(frequency)) return;
+    selectedDfList = nullptr;
+    THvTxW->TuneFromDf(frequency.offset);
+    RefreshDfButton();
 }
 void Main_Ms::SetPeriodTime(float val)
 {
@@ -3628,14 +3685,12 @@ void Main_Ms::ModeChanged(bool fg)
     ac_show_distc->setEnabled(false);
     ac_show_freqc->setEnabled(false);
     //ac_ft_df1500->setEnabled(false);
-    ac_filter_list->setEnabled(false);
     ac_areset_qso->setEnabled(false);
     allq65 = false;
     cb_1_dec_sig_q65->setEnabled(false);
     cb_max_drift->setEnabled(false);
     cb_dec_aft_eme_delay->setEnabled(false);
     pb_clear_avgQ65->setHidden(true);
-    FilterDialog->SetHidFLBtOnOff(true);
     vd_bw_lines_draw[0]->setEnabled(false);
     vd_bw_lines_draw[1]->setEnabled(false);
     vd_bw_lines_draw[2]->setEnabled(false);
@@ -3815,9 +3870,7 @@ void Main_Ms::ModeChanged(bool fg)
         ac_new_dec_clr_msg_list->setEnabled(true);
         ac_click_on_call_show_cty->setEnabled(true);
         //ac_ft_df1500->setEnabled(true);
-        ac_filter_list->setEnabled(true);
         ac_areset_qso->setEnabled(true);
-        FilterDialog->SetHidFLBtOnOff(false);
         ac_show_timec->setEnabled(true);
         ac_show_counc->setEnabled(true);
         ac_show_distc->setEnabled(true);
@@ -3847,9 +3900,7 @@ void Main_Ms::ModeChanged(bool fg)
         ac_new_dec_clr_msg_list->setEnabled(true);
         ac_click_on_call_show_cty->setEnabled(true);
         //ac_ft_df1500->setEnabled(true);
-        ac_filter_list->setEnabled(true);
         ac_areset_qso->setEnabled(true);
-        FilterDialog->SetHidFLBtOnOff(false);
         ac_show_timec->setEnabled(true);
         ac_show_counc->setEnabled(true);
         ac_show_distc->setEnabled(true);
@@ -3880,9 +3931,7 @@ void Main_Ms::ModeChanged(bool fg)
         ac_new_dec_clr_msg_list->setEnabled(true);
         ac_click_on_call_show_cty->setEnabled(true);
         //ac_ft_df1500->setEnabled(true);
-        ac_filter_list->setEnabled(true);
         ac_areset_qso->setEnabled(true);
-        FilterDialog->SetHidFLBtOnOff(false);
         ac_show_timec->setEnabled(true);
         ac_show_counc->setEnabled(true);
         ac_show_distc->setEnabled(true);
@@ -3919,7 +3968,6 @@ void Main_Ms::ModeChanged(bool fg)
         ac_new_dec_clr_msg_list->setEnabled(true);
         ac_click_on_call_show_cty->setEnabled(true);
         //ac_ft_df1500->setEnabled(true);
-        ac_filter_list->setEnabled(true);
         ac_areset_qso->setEnabled(true);
         ac_show_counc->setEnabled(true);
     }
@@ -4034,6 +4082,8 @@ void Main_Ms::ModeChanged(bool fg)
     RefreshCbCfm73();
     TSettingsMs->SetMode(s_mode);//tci
     W_mod_bt_sw->SetActiveBt(s_mode);//2.74
+    selectedDfList = nullptr;
+    RefreshDfButton();
 }
 void Main_Ms::PaletteChanged(bool) //2.65
 {
@@ -4085,7 +4135,7 @@ void Main_Ms::SetQActionCb(QString s, bool idp, QAction *ac)//idp priority of pr
 }
 void Main_Ms::Read_Settings(QString path)
 {
-    const int c_st_id = 110;//dopalva se tuk v kraia
+    const int c_st_id = 112;//dopalva se tuk v kraia
     const QString st_id[c_st_id]=
         {
             "default_w","default_h","default_device_alsa","default_bitpersample","default_card_latency",
@@ -4111,7 +4161,7 @@ void Main_Ms::Read_Settings(QString path)
             "def_filter_list4","def_filter_list5","def_adle_vdsp","def_areset_qso","def_1_dec_sig_q65",
             "def_auto_clr_avg_afdec","def_dec_aft_eme_delay","def_max_drift","def_use_queue_cont","def_filter_list6",
             "use_aseq_max_dist","def_mod_bt_sw","def_show_lcols","vd_bw_lines_draw","def_band_bt_sw",
-            "def_show_hide_wf_tx","def_var_dec_parr"
+            "def_show_hide_wf_tx","def_var_dec_parr","ntp_sync","reply_msk_df"
         };
 
     QString st_res[c_st_id];
@@ -4485,14 +4535,10 @@ void Main_Ms::Read_Settings(QString path)
         rb_mode[2]->setChecked(true);
     }
 
-    if (!st_res[89].isEmpty()) FilterDialog->SetSettings0(st_res[89]);//2.44
-    if (!st_res[90].isEmpty()) FilterDialog->SetSettings1(st_res[90]);//2.44
-    if (!st_res[91].isEmpty()) FilterDialog->SetSettings2(st_res[91]);//2.44
-    if (!st_res[92].isEmpty()) FilterDialog->SetSettings3(st_res[92]);//2.44
-    if (!st_res[93].isEmpty()) FilterDialog->SetSettings4(st_res[93]);//2.44
-    if (!st_res[94].isEmpty()) FilterDialog->SetSettings5(st_res[94]);//2.44
-    if (!st_res[102].isEmpty()) FilterDialog->SetSettings6(st_res[102]);//2.62
-    if (!st_res[88].isEmpty()) FilterDialog->SetSettings(st_res[88]);//2.43
+    FilterDialog->SetSettings(st_res[88],{st_res[89],st_res[90],st_res[91],st_res[92],
+                                         st_res[93],st_res[94],st_res[102]});
+    timeSync->LoadSettings(st_res[110]);
+    followMskFrequency->setChecked(st_res[111] == "1");
 
     if (!st_res[75].isEmpty())//static_tx_parms
         THvRigControl->SetStaticTxParms(st_res[75]);
@@ -4736,12 +4782,6 @@ void Main_Ms::Save_Settings(QString path)
     out << "def_df1500_Ft=" << "1"/*QString("%1").arg(ac_ft_df1500->isChecked())*/ << "\n";
     out << "def_dec_3int_Ft=" << QString("%1").arg(cb_3intFt_d->isChecked()) << "\n";//2.39 remm
     out << "def_filter_list=" << FilterDialog->GetSettings() << "\n";
-    out << "def_filter_list0=" << FilterDialog->GetSettings0() << "\n";
-    out << "def_filter_list1=" << FilterDialog->GetSettings1() << "\n";
-    out << "def_filter_list2=" << FilterDialog->GetSettings2() << "\n";
-    out << "def_filter_list3=" << FilterDialog->GetSettings3() << "\n";
-    out << "def_filter_list4=" << FilterDialog->GetSettings4() << "\n";
-    out << "def_filter_list5=" << FilterDialog->GetSettings5() << "\n";
     out << "def_adle_vdsp=" << QString("%1").arg(cb_adle_dsp->isChecked()) << "\n";
     out << "def_areset_qso=" << QString("%1").arg(ac_areset_qso->isChecked()) << "\n";
 
@@ -4750,7 +4790,6 @@ void Main_Ms::Save_Settings(QString path)
     out << "def_dec_aft_eme_delay=" << QString("%1").arg(cb_dec_aft_eme_delay->isChecked()) << "\n";
     out << "def_max_drift=" << QString("%1").arg(cb_max_drift->isChecked()) << "\n";
     out << "def_use_queue_cont=" << QString("%1").arg(ac_use_queue_cont->isChecked()) << "\n";
-    out << "def_filter_list6=" << FilterDialog->GetSettings6() << "\n";
     out << "use_aseq_max_dist=" << QString("%1").arg(ac_aseq_max_dist->isChecked()) << "\n";
     out << "def_mod_bt_sw=" << W_mod_bt_sw->GetSettings() << "\n";
     dd.clear();
@@ -4789,7 +4828,9 @@ void Main_Ms::Save_Settings(QString path)
             break;
         }
     }
-    out << "def_var_dec_parr=" << dd << "\n";    
+    out << "def_var_dec_parr=" << dd << "\n";
+    out << "ntp_sync=" << timeSync->SaveSettings() << "\n";
+    out << "reply_msk_df=" << followMskFrequency->isChecked() << "\n";
 
     file.close();
 }
@@ -5043,30 +5084,6 @@ void Main_Ms::WMixPlay()
     //Win Xp Recording Devices: sndvol32.exe -r
     //Win Xp Playback Devices: sndvol32.exe -p
 }
-void Main_Ms::SyncTime()
-{
-    if (Start_Cmd)
-    {
-        Start_Cmd->close();
-        Start_Cmd->kill();
-    }
-    Start_Cmd->setProcessChannelMode(QProcess::MergedChannels);
-    Start_Cmd->start("control.exe timedate.cpl,,0");//"W32tm /resync" RUNDLL32 SHELL32.DLL,Control_RunDLL %1,@0
-    //Start_Cmd->start("http://time.is/");
-    //QDesktopServices::openUrl(QUrl("http://time.is/", QUrl::TolerantMode));
-    QMessageBox::information(this, "MSHV",
-                             (tr("Windows Xp:\n"
-                                 "1.Click on the Internet Time tab.\n"
-                                 "2.Click on the Update Now button.\n"
-                                 "Windows 7,8,8.1,10:\n"
-                                 "1.Click on the Internet Time tab.\n"
-                                 "2.Click on the Change Settings button.\n"
-                                 "3.Click on the Update Now button.")),
-                             QMessageBox::Close);
-
-    //QDesktopServices::openUrl(QUrl("http://time.is/", QUrl::TolerantMode));
-    connect(Start_Cmd, SIGNAL(finished(int)), this, SLOT(End_Cmd(int)));
-}
 void Main_Ms::End_Cmd(int)
 {   //qDebug()<<"dsfsdds";
     QString cmd_err = Start_Cmd->readAllStandardError();
@@ -5080,11 +5097,6 @@ void Main_Ms::End_Cmd(int)
 }
 #endif
 
-void Main_Ms::OnlineTimeCheck()
-{
-    //Online timecheck
-    QDesktopServices::openUrl(QUrl("http://time.is/", QUrl::TolerantMode));
-}
 int Main_Ms::titleBarHeight()
 {
     QStyleOptionTitleBar options;

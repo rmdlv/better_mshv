@@ -773,6 +773,90 @@ This control is for M series radios.</source>
         <source>Apply Changes</source>
         <translation>Применить</translation>
     </message>
+    <message>
+        <source>Enable decode filters</source>
+        <translation>Включить фильтры декодов</translation>
+    </message>
+    <message>
+        <source>Allow list</source>
+        <translation>Белый список</translation>
+    </message>
+    <message>
+        <source>Block list</source>
+        <translation>Чёрный список</translation>
+    </message>
+    <message>
+        <source>Message text</source>
+        <translation>Текст сообщения</translation>
+    </message>
+    <message>
+        <source>Callsign</source>
+        <translation>Позывной</translation>
+    </message>
+    <message>
+        <source>DX call contains</source>
+        <translation>Часть позывного DX</translation>
+    </message>
+    <message>
+        <source>DX prefix</source>
+        <translation>Префикс DX</translation>
+    </message>
+    <message>
+        <source>Grid locator</source>
+        <translation>Локатор</translation>
+    </message>
+    <message>
+        <source>Country</source>
+        <translation>Страна</translation>
+    </message>
+    <message>
+        <source>Continent</source>
+        <translation>Континент</translation>
+    </message>
+    <message>
+        <source>Choose a country or type its name</source>
+        <translation>Выбери или введи название страны</translation>
+    </message>
+    <message>
+        <source>Allow %1</source>
+        <translation>Разрешить %1</translation>
+    </message>
+    <message>
+        <source>Block %1</source>
+        <translation>Блокировать %1</translation>
+    </message>
+    <message>
+        <source>Only</source>
+        <translation>Только</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>Скрыть</translation>
+    </message>
+    <message>
+        <source>Worked before</source>
+        <translation>QSO уже было</translation>
+    </message>
+    <message>
+        <source>Separate entries with commas. Use ^ for the start and $ for the end of a message. A block match takes priority over an allow match.</source>
+        <translation>Разделяй записи запятыми. ^ обозначает начало сообщения, $ обозначает конец. Чёрный список имеет приоритет.</translation>
+    </message>
+    <message>
+        <source>Keep replies to me and decodes near RX visible</source>
+        <translation>Показывать ответы мне и декоды рядом с RX</translation>
+    </message>
+    <message>
+        <source>The block lists still apply to these messages.</source>
+        <translation>Чёрные списки действуют и на эти сообщения.</translation>
+    </message>
+    <message>
+        <source>Show the filter button in the main window</source>
+        <translation>Показывать кнопку фильтров в главном окне</translation>
+    </message>
+    <message>
+        <source>Country name</source>
+        <translation>Название страны</translation>
+    </message>
 </context>
 <context>
     <name>HvFontDialog</name>
@@ -2084,6 +2168,194 @@ Max Time or Max Periods</source>
         <source>Are you sure you want to spot your call</source>
         <translation></translation>
     </message>
+    <message>
+        <source>Direct bearing to the other station, measured from true north.</source>
+        <translation>Прямой азимут на корреспондента от истинного севера.</translation>
+    </message>
+    <message>
+        <source>Meteor shower</source>
+        <translation>Метеорный поток</translation>
+    </message>
+    <message>
+        <source>Sporadic</source>
+        <translation>Спорадические</translation>
+    </message>
+    <message>
+        <source>Geminids</source>
+        <translation>Геминиды</translation>
+    </message>
+    <message>
+        <source>Quadrantids</source>
+        <translation>Квадрантиды</translation>
+    </message>
+    <message>
+        <source>Lyrids</source>
+        <translation>Лириды</translation>
+    </message>
+    <message>
+        <source>Eta Aquariids</source>
+        <translation>Эта-Аквариды</translation>
+    </message>
+    <message>
+        <source>Southern Delta Aquariids</source>
+        <translation>Южные Дельта-Аквариды</translation>
+    </message>
+    <message>
+        <source>Perseids</source>
+        <translation>Персеиды</translation>
+    </message>
+    <message>
+        <source>Orionids</source>
+        <translation>Ориониды</translation>
+    </message>
+    <message>
+        <source>Leonids</source>
+        <translation>Леониды</translation>
+    </message>
+    <message>
+        <source>Ursids</source>
+        <translation>Урсиды</translation>
+    </message>
+    <message>
+        <source>Hot</source>
+        <translation>Горячий</translation>
+    </message>
+    <message>
+        <source>Enter both station locators to calculate pointing.</source>
+        <translation>Для расчёта укажи локаторы обеих станций.</translation>
+    </message>
+    <message>
+        <source>Estimated pointing for sporadic meteors.</source>
+        <translation>Расчётное направление для спорадических метеоров.</translation>
+    </message>
+    <message>
+        <source>Specular reflection near the midpoint at 100 km altitude. Updated every minute (UTC).</source>
+        <translation>Зеркальное отражение вблизи середины трассы на высоте 100 км. Обновляется каждую минуту по UTC.</translation>
+    </message>
+    <message>
+        <source>The selected shower is outside its usual activity dates.</source>
+        <translation>Сейчас вне обычного периода активности выбранного потока.</translation>
+    </message>
+    <message>
+        <source>The stations are too far apart to share a 100 km trail above both horizons.</source>
+        <translation>Станции слишком далеко друг от друга, чтобы след на высоте 100 км был над обоими горизонтами.</translation>
+    </message>
+    <message>
+        <source>No compatible reflection above both horizons at this time.</source>
+        <translation>Сейчас расчёт не находит зеркального отражения над обоими горизонтами.</translation>
+    </message>
+    <message>
+        <source>Direct bearing from the other station back to yours.</source>
+        <translation>Прямой азимут от корреспондента на твою станцию.</translation>
+    </message>
+    <message>
+        <source>Hot azimuth</source>
+        <translation>Горячий азимут</translation>
+    </message>
+    <message>
+        <source>To station</source>
+        <translation>На корреспондента</translation>
+    </message>
+    <message>
+        <source>From station</source>
+        <translation>От корреспондента</translation>
+    </message>
+    <message>
+        <source>Trail height</source>
+        <translation>Высота следа</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Высота</translation>
+    </message>
+    <message>
+        <source> km</source>
+        <translation> км</translation>
+    </message>
+    <message>
+        <source>Height of the reflecting trail above the Earth.</source>
+        <translation>Высота отражающего следа над Землёй.</translation>
+    </message>
+    <message>
+        <source>Select a shower to set its trail height.</source>
+        <translation>Выбери метеорный поток, чтобы задать высоту следа.</translation>
+    </message>
+    <message>
+        <source>Both directions aim at the same reflection point at %1 km. Updated every minute (UTC).</source>
+        <translation>Обе антенны направлены в одну расчётную точку на высоте %1 км. Обновляется каждую минуту по UTC.</translation>
+    </message>
+    <message>
+        <source>A trail at %1 km cannot be above both stations' horizons.</source>
+        <translation>След на высоте %1 км не виден одновременно обеим станциям.</translation>
+    </message>
+    <message>
+        <source>Enter a valid callsign and DF in hertz.</source>
+        <translation>Введи действительный позывной и DF в герцах.</translation>
+    </message>
+    <message>
+        <source>Could not save the station database.</source>
+        <translation>Не удалось сохранить базу позывных.</translation>
+    </message>
+    <message>
+        <source>No DF stored for this callsign, band and mode.</source>
+        <translation>Для этого позывного, диапазона и режима DF ещё не записан.</translation>
+    </message>
+    <message>
+        <source>DF saved for this callsign, band and mode.</source>
+        <translation>DF сохранён для этого позывного, диапазона и режима.</translation>
+    </message>
+    <message>
+        <source>Frequency offset for this callsign, band and mode.</source>
+        <translation>Поправка частоты для этого позывного, диапазона и режима.</translation>
+    </message>
+    <message>
+        <source>DF in hertz</source>
+        <translation>DF в герцах</translation>
+    </message>
+    <message>
+        <source>Hz</source>
+        <translation>Гц</translation>
+    </message>
+    <message>
+        <source>Set</source>
+        <translation>Выставить</translation>
+    </message>
+    <message>
+        <source>From decode</source>
+        <translation>Из декода</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Сброс</translation>
+    </message>
+    <message>
+        <source>Database</source>
+        <translation>База</translation>
+    </message>
+    <message>
+        <source>Read DF for this callsign</source>
+        <translation>Считать DF для этого позывного</translation>
+    </message>
+    <message>
+        <source>Save DF for this callsign</source>
+        <translation>Записать DF для этого позывного</translation>
+    </message>
+    <message>
+        <source>Set the entered offset relative to the original dial frequency.</source>
+        <translation>Выставить введённую поправку относительно исходной частоты.</translation>
+    </message>
+    <message>
+        <source>Restore the dial frequency before the DF correction.</source>
+        <translation>Вернуть частоту, которая была до подстройки DF.</translation>
+    </message>
+    <message>
+        <source>Apply %1 Hz from the selected decode.</source>
+        <translation>Применить %1 Гц из выбранного декода.</translation>
+    </message>
+    <message>
+        <source>Select an MSK144 decode received on the current frequency.</source>
+        <translation>Выбери декод MSK144, принятый на текущей частоте.</translation>
+    </message>
 </context>
 <context>
     <name>HvTxtColor</name>
@@ -3029,6 +3301,10 @@ Go to Options Macros and correct.</source>
         <source>MSK RX Equalization S And D</source>
         <translation></translation>
     </message>
+    <message>
+        <source>Apply DF when replying in MSK144</source>
+        <translation>Подстраивать DF при ответе в MSK144</translation>
+    </message>
 </context>
 <context>
     <name>MessageClient::impl</name>
@@ -3862,6 +4138,85 @@ Please in Sound Settings choose other</source>
         <location filename="../main.cpp" line="141"/>
         <source>Starting</source>
         <translation>Запуск</translation>
+    </message>
+</context>
+<context>
+    <name>HvTimeSync</name>
+    <message>
+        <source>Time Synchronization</source>
+        <translation>Синхронизация времени</translation>
+    </message>
+    <message>
+        <source>Synchronize automatically</source>
+        <translation>Синхронизировать автоматически</translation>
+    </message>
+    <message>
+        <source>Update the Windows clock when permitted</source>
+        <translation>Обновлять часы Windows при наличии разрешения</translation>
+    </message>
+    <message>
+        <source> min</source>
+        <translation> мин</translation>
+    </message>
+    <message>
+        <source>NTP servers</source>
+        <translation>Серверы NTP</translation>
+    </message>
+    <message>
+        <source>One server per line, optionally with a port.</source>
+        <translation>Один сервер на строку. Можно указать порт.</translation>
+    </message>
+    <message>
+        <source>Check interval</source>
+        <translation>Интервал проверки</translation>
+    </message>
+    <message>
+        <source>Automatic synchronization is off.</source>
+        <translation>Автоматическая синхронизация выключена.</translation>
+    </message>
+    <message>
+        <source>Invalid NTP server %1</source>
+        <translation>Некорректный адрес сервера NTP %1</translation>
+    </message>
+    <message>
+        <source>Enter at least one NTP server.</source>
+        <translation>Укажи хотя бы один сервер NTP.</translation>
+    </message>
+    <message>
+        <source>No NTP server replied. The next check is in %1 min.</source>
+        <translation>Серверы NTP недоступны. Следующая проверка через %1 мин.</translation>
+    </message>
+    <message>
+        <source>Checking %1…</source>
+        <translation>Проверяю %1…</translation>
+    </message>
+    <message>
+        <source>Last success %1 UTC via %2, correction %3 ms</source>
+        <translation>Последняя синхронизация %1 UTC через %2, поправка %3 мс</translation>
+    </message>
+    <message>
+        <source>The next NTP check is in %1 min.</source>
+        <translation>Следующая проверка NTP через %1 мин.</translation>
+    </message>
+    <message>
+        <source>Using the system clock.</source>
+        <translation>Используются системные часы.</translation>
+    </message>
+    <message>
+        <source>Windows clock updated.</source>
+        <translation>Часы Windows обновлены.</translation>
+    </message>
+    <message>
+        <source>Windows clock update failed. Correction applied in Better MSHV.</source>
+        <translation>Windows отклонила обновление часов. Поправка применена внутри Better MSHV.</translation>
+    </message>
+    <message>
+        <source>Correction applied in Better MSHV.</source>
+        <translation>Поправка применена внутри Better MSHV.</translation>
+    </message>
+    <message>
+        <source>Restored the saved correction of %1 ms.</source>
+        <translation>Восстановлена сохранённая поправка %1 мс.</translation>
     </message>
 </context>
 </TS>

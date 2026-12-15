@@ -30,6 +30,14 @@ public:
     int getDistanceKilometres(const double lon1, const double lat1, const double lon2, const double lat2);
     int getDistanceMilles(const double lon1, const double lat1, const double lon2, const double lat2);
     int getBeam(const double lon1, const double lat1, const double lon2, const double lat2);
-    QStringList getElAndHot(double UTChours,int dist_km,int az, double dlong1,double dlat1,double dlong2,double dlat2);
+    struct SporadicPointing
+    {
+        int elevation;
+        int localAzimuth;
+        int remoteAzimuth;
+        bool hotA;
+    };
+    SporadicPointing getElAndHot(double utcHours,int distanceKm,int azimuth,int reverseAzimuth,
+                                 double lon1,double lat1,double lon2,double lat2);
 };
 #endif

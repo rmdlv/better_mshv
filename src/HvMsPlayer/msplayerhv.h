@@ -7,7 +7,8 @@
 #ifndef MSPLAYERHV_H
 #define MSPLAYERHV_H
 //
-//#include <QtGui>
+//#include <atomic>
+#include <QtGui>
 
 #include "../config.h"
 
@@ -50,7 +51,7 @@ public:
     void Stop();
     void SetTxFreq(double);// ft8 for the moment 1.43
     void SetMsf(bool);
-    void SetOffsetDt(int dt);//2.76.5
+    void SetOffsetDt(qint64 dt);//2.76.5
 
 signals:
     //void SendTxRx(bool);
@@ -70,7 +71,7 @@ public slots:
     void SetOtpTxKey(QString);
 
 private:
-	int s_offset_dt;
+    std::atomic<int> s_offset_dt;
 	int s_bitpersample;
     char dev_in_p[128];//2.50
     QString s_prev_disp_msg;

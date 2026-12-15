@@ -12,35 +12,6 @@
 #include <QTimer>
 #include <QHBoxLayout>
 #include "../HvButtons/hvbutton_left2.h"
-class HvSpinBoxDt : public QWidget
-{
-    Q_OBJECT
-public:
-    HvSpinBoxDt(bool,QWidget *parent = 0);
-    virtual ~HvSpinBoxDt();
-
-    void SetFont(QFont);
-    void SetHidden(bool f);
-    void SetMode(int);         
-signals:
-    void EmitValueChanged(int);
-public slots:
-	
-private: 
-	bool s_indsty;
-	int s_val;
-	double val0;
-    QTimer *tim;
-    QDoubleSpinBox *sb_dt;
-    HvButton_Left2 *bt_clr;
-    void SetEmitValueChanged_p(int val);    
-private slots:
-    void Refresh();
-    void SetValueChanged(double);
-    void ClrDT();
-protected:	
-};
-
 #include <QKeyEvent>
 class HvSpinBox : public QSpinBox
 {

@@ -2530,7 +2530,7 @@ void HvLogW::AddExtrnalAdif()
                              tr("Non-supported modes of QSOs")+" "+QString("%1").arg(err_mod_qso), QMessageBox::Ok);
     //qDebug()<<"All Lines Count="<<allc<<"Exported QSOs="<<THvLogList->model.rowCount()<<"Error no supported modes="<<ccc<<"Eror is: "<<err;
 
-    if (s_allowed_modes && (f_isCheck[0] || f_isCheck[3])) GetMarkTextAllFromLog_p(s_band,s_mode);
+    if (filterWorkedBefore || (s_allowed_modes && (f_isCheck[0] || f_isCheck[3]))) GetMarkTextAllFromLog_p(s_band,s_mode);
 
     CheckLogCount();
 }
@@ -2598,7 +2598,7 @@ void HvLogW::SetMarkTextAllRuleChanged(bool *f,int mode,QString band)
         s_allowed_modes = false;
 
 
-    if (s_allowed_modes && (f_isCheck[0] || f_isCheck[3])) GetMarkTextAllFromLog_p(s_band,s_mode);
+    if (filterWorkedBefore || (s_allowed_modes && (f_isCheck[0] || f_isCheck[3]))) GetMarkTextAllFromLog_p(s_band,s_mode);
     else
     {
         QStringList l;
@@ -2626,26 +2626,23 @@ void HvLogW::GetMarkTextAllFromLog_p(QString band,QString mode)
     int l_count = THvLogList->GetListCount();
     l.clear();
 
-    if (f_isCheck[0]) //qso b4 calls
+    QSet<QString> worked;
+    const bool highlightCalls = s_allowed_modes && f_isCheck[0];
+    if (highlightCalls || filterWorkedBefore)
     {
-        for (int i = 0; i<l_count; ++i)
+        for (int i = 0; i < l_count; ++i)
         {
-            if (f_isCheck[2])
-            {
-                if (THvLogList->model.item(i,8)->text()!=mode) continue;
-            }
-            if (f_isCheck[1])
-            {
-                if (THvLogList->model.item(i,9)->text()!=band) continue;
-            }
-            QString s = THvLogList->model.item(i,4)->text();
-            if (s.isEmpty()) continue;
-            if (isDuplicate(l,s,0)) continue;
-            l.append(s);
+            if (f_isCheck[2] && THvLogList->model.item(i,8)->text() != mode) continue;
+            if (f_isCheck[1] && THvLogList->model.item(i,9)->text() != band) continue;
+            const QString call = THvLogList->model.item(i,4)->text();
+            if (call.isEmpty() || worked.contains(call)) continue;
+            worked.insert(call);
+            if (highlightCalls) l.append(call);
         }
-    } //l.removeDuplicates();
+    }
+    if (filterWorkedBefore) emit EmitWorkedCalls(worked);
     p1 = l.count();
-    if (f_isCheck[3]) //qso b4 loc
+    if (s_allowed_modes && f_isCheck[3]) //qso b4 loc
     {
         for (int i = 0; i<l_count; ++i)
         {
@@ -2976,7 +2973,7 @@ void HvLogW::DeleteSelected()
         End_Edit();
         End_Add_Man_Qso();
 
-        if (s_allowed_modes && (f_isCheck[0] || f_isCheck[3])) GetMarkTextAllFromLog_p(s_band,s_mode);
+        if (filterWorkedBefore || (s_allowed_modes && (f_isCheck[0] || f_isCheck[3]))) GetMarkTextAllFromLog_p(s_band,s_mode);
 
         CheckLogCount();
     }
@@ -3112,7 +3109,7 @@ void HvLogW::ReadEDI(QString path,bool pbarr,bool check_format)
     if (pbarr) THvProgrD->Finish(added_qso);
     file.close();
     if (pbarr) THvProgrD->close();
-    if (s_allowed_modes && (f_isCheck[0] || f_isCheck[3])) GetMarkTextAllFromLog_p(s_band,s_mode);
+    if (filterWorkedBefore || (s_allowed_modes && (f_isCheck[0] || f_isCheck[3]))) GetMarkTextAllFromLog_p(s_band,s_mode);
     if (pbarr) CheckLogCount();//only from add external
 }
 void HvLogW::SetLogAutoComm(bool f)//2.76.3
@@ -3732,7 +3729,7 @@ void HvLogW::AddManQsoToList(QStringList list,int)
     if (s_udp_broad_logged_qso) emit EmitLoggedQSO(MakeLoggedQSO(rowt));
     if (s_udportcp_broad_logged_adif) emit EmitAdifRecord(MakeAdifString(rowt));
 
-    if (s_allowed_modes && (f_isCheck[0] || f_isCheck[3])) GetMarkTextAllFromLog_p(s_band,s_mode);
+    if (filterWorkedBefore || (s_allowed_modes && (f_isCheck[0] || f_isCheck[3]))) GetMarkTextAllFromLog_p(s_band,s_mode);
 
     CheckLogCount();
 }
@@ -3746,7 +3743,7 @@ void HvLogW::SetCorrContact(QStringList list,int index_edit)
     //all_exp=0 sel_exp=1  save_all_for_ext_log_prog=2 append_all_for_ext_log_prog=3
     //ExportToAdif("",2);//save_all_for_ext_log_prog=2
 
-    if (s_allowed_modes && (f_isCheck[0] || f_isCheck[3])) GetMarkTextAllFromLog_p(s_band,s_mode);
+    if (filterWorkedBefore || (s_allowed_modes && (f_isCheck[0] || f_isCheck[3]))) GetMarkTextAllFromLog_p(s_band,s_mode);
 }
 void HvLogW::SaveAllExternal(bool f)//  f true=append false=save all
 {
@@ -3815,7 +3812,7 @@ void HvLogW::CreateNBLog(bool f)
 
     if (f) l_qsos_in_log->setText(QString("%1").arg(THvLogList->model.rowCount()));
 
-    if (f && s_allowed_modes && (f_isCheck[0] || f_isCheck[3])) GetMarkTextAllFromLog_p(s_band,s_mode);
+    if (f && (filterWorkedBefore || (s_allowed_modes && (f_isCheck[0] || f_isCheck[3])))) GetMarkTextAllFromLog_p(s_band,s_mode);
 
     THvProgrD->close();
 

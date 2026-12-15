@@ -84,6 +84,7 @@ void DecoderMs::first_msk144()
     for (int i = 0; i<42; i++)
         cb_msk144[i]=cbi[i] + cbq[i]*I;   //cb=cmplx(cbi,cbq)
 
+    msk144_sync_spectrum_valid = false;
     f_first_msk144=true;
     /*qDebug()<<"f_first_msk144="<<creal(cb_msk144[3])<<creal(cb_msk144[8])<<(int)s_msk144_2s8[2];
     QString sss = "";
@@ -413,7 +414,7 @@ double DecoderMs::sum_da(double*a,int a_beg,int a_end)
     }
     return res;
 }
-int DecoderMs::sum_ia(int*a,int a_beg,int a_end)
+int DecoderMs::sum_ia(const int*a,int a_beg,int a_end)
 {
     int res = 0;
     for (int i = a_beg; i < a_end; i++)
@@ -1235,21 +1236,10 @@ void DecoderMs::opdetmsk144(double complex *cbig,int n,double s_istart,int &nmes
 
     QString allmessages[20];
 
-    double complex cdat[NPTS];
-    double complex cdat2[NPTS];
-
+    const int navmask[NAVG] = {1,1,1,1,1,1,1};
     double complex c[NSPM];
-    //double complex cr_[NAVG][NSPM];
-    //double complex cc1[NSPM];//cc1(0:NSPM-1)
-    //double complex cc2[NSPM];//cc2(0:NSPM-1)
-    double complex cc[NSPM]; //complex cc(0:NSPM-1)
-    double complex csum;
-
-    double complex ct[NSPM+10];   //complex ct(NSPM)
-    double ccm[NSPM];//ccm(0:NSPM-1)
-    double ccms[NSPM];//(0:NSPM-1)
-    //double dd[NSPM];//real dd(0:NSPM-1)
-    double complex cs[NSPM];
+    double complex ct[NSPM];
+    double ccm[NSPM];
     int ipeaks[10];
     //double complex cfac,cca,ccb;
     double softbits[144];
@@ -1292,96 +1282,10 @@ void DecoderMs::opdetmsk144(double complex *cbig,int n,double s_istart,int &nmes
 
         double t0=dt_msk144*(s_istart)+(ib-0)/12000.0+trec/2.0;// t0=t00+(ib-1)/12000.0+trec/2
 
-        int c_c=0;
-        //qDebug()<<ib<<ie<<n;
-        for (int i = ib; i<ie; i++)//cdat=cbig(ib:ib+NPTS-1)
-        {
-            cdat[c_c]=cbig[i];
-            c_c++;
-        }
-
-        double xmax=0.0;
-        double bestf=0.0;
-        for (int ifr = -ntol; ifr < ntol; ifr++)
-        {//do if=-ntol,ntol   //! search for frequency that maximizes sync correlation
-            double ferr=(double)ifr;
-
-            //! shift analytic signal to baseband
-            tweak1(cdat,NPTS,-(nrxfreq+ferr),cdat2);//call tweak1(cdat,NPTS,-(1500+ferr),cdat2)
-
-            //cr=reshape(cdat2,(/NSPM,NAVG/))//  complex cr(NSPM,NAVG)   864,7
-            //c=sum(cr,2)
-            pomAll.zero_double_comp_beg_end(c,0,NSPM);//c=0
-            for (int i = 0; i < NAVG; i++)//for (int i = 0; i < 7; i++)
-            {
-                for (int j = 0; j < NSPM; j++)
-                    c[j]+=cdat2[j+NSPM*i];
-            }
-
-            /*for (int i = 0; i < 7; i++)
-            {//do i=1,7
-                int ib1=(i-0)*NSPM+0;//ib=(i-1)*NSPM+1
-                //int ie=ib1+NSPM-0;//ie=ib1+NSPM-1
-                for (int j = 0; j < NSPM; j++)
-                    c[j]=c[j]+cdat2[j+ib1];//c(1:NSPM)=c(1:NSPM)+cdat2(ib1:ie)
-            }*/
-
-            pomAll.zero_double_comp_beg_end(cc,0,NSPM);//cc=0
-            //zero_double_comp_beg_end(cc1,0,NSPM);//cc1=0
-            //zero_double_comp_beg_end(cc2,0,NSPM);//cc2=0
-            for (int ish = 0; ish < NSPM; ish++)
-            {//do ish=0,NSPM-1
-                cshift2(ct,c,NSPM,ish);//ct=cshift(c,ish)
-                // if(ish==NSPM-1)
-                // qDebug()<<creal(ct[0])<<creal(ct[1])<<creal(ct[2])<<creal(ct[3]);
-
-                //cc(ish)=sum(ct(1:42)*conjg(cb))+sum(ct(56*6:56*6+41)*conjg(cb))
-                //cc[ish]+=sum_dca_mplay_conj_dca(ct,0,0+42,cb_msk_op144);
-                //cc[ish]+=sum_dca_mplay_conj_dca(ct,(56*6-1),(56*6-1+42),cb_msk_op144);//hv -1
-
-                csum=0.0+0.0*I;
-                for (int j = 0; j < 42; j++)
-                {//do j=1,42
-                    //csum=csum+(ct(j)+ct(56*6+j-1))*conjg(cb(j))
-                    csum+=(ct[j]+ct[56*6+j-1])*conj(cb_msk144[j]);//hv -0 moze bi
-                }
-                cc[ish]=csum;
-                //cc[ish]=dot_product_dca_sum_dca_dca(ct,ish,ct,336-1+ish,cb_msk144,42);
-                //cc1[ish]=sum_dca_mplay_conj_dca(ct,0,0+42,cb_msk_op144);//0 = ish hv cc1(ish)=sum(ct(1:42)*conjg(cb))
-                //cc2[ish]=sum_dca_mplay_conj_dca(ct,0+56*6-1,0+56*6+42-1,cb_msk_op144); //0 = ish hv  cc2(ish)=sum(ct(56*6:56*6+41)*conjg(cb))
-                ccm[ish]=cabs(cc[ish]);//ccm=abs(cc) v1.33 optimisation
-            }
-
-            //for (int i = 0; i< NSPM; i++)
-            //    ccm[i]=cabs(cc[i]);//ccm=abs(cc)
-
-            //ccm[i]=cabs(cc1[i]+cc2[i]);//ccm=abs(cc1+cc2)
-            //mplay_da_absdca_absdca(dd,NSPM,cc1,cc2);//dd=abs(cc1)*abs(cc2)
-            double xb=pomAll.maxval_da_beg_to_end(ccm,0,NSPM);//xb=maxval(ccm)
-            if ( xb > xmax ) //then //c++   ==.EQ. !=.NE. >.GT. <.LT. >=.GE. <=.LE.
-            {
-                //qDebug()<<"ferr=>"<<ferr;
-                xmax=xb;
-                bestf=ferr;
-                for (int x = 0; x< NSPM; x++)
-                {
-                    cs[x]=c[x];
-                    ccms[x]=ccm[x];
-                }
-                //if(ferr==81)
-                //break;
-            }
-        }
-
-        double fest=nrxfreq+bestf;
-        //if(fest == 1581)
-        //qDebug()<<"msgreceived=---------->"<<fest;
-
-        for (int x = 0; x< NSPM; x++)
-        {
-            c[x]=cs[x];//c=cs
-            ccm[x]=ccms[x];//ccm=ccms
-        }
+        double bestf = 0.0;
+        const double sync = msk144_freq_search(cbig+ib,nrxfreq,-ntol,ntol,1.0,NAVG,navmask,bestf,c,ccm);
+        if (sync == 0.0) continue;
+        const double fest = nrxfreq+bestf;
 
         //! Find 2 largest peaks
         for (int ipk = 0; ipk<2; ipk++)
@@ -1780,188 +1684,106 @@ double complex DecoderMs::dot_product_dca_dca(double complex *a,int b_a,double c
     }
     return sum;
 }
-double complex DecoderMs::dot_product_dca_sum_dca_dca(double complex *a,int a_b,int b_b,double complex *c,int c_count)
+double DecoderMs::msk144_freq_search(const double complex *cdat,double fc,int if1,int if2,double delf,int nframes,
+                                     const int *navmask,double &bestf,double complex *cs,double *xccs)
 {
-    double complex sum = 0.0+0.0*I;
-    //double sum = 0.0;
-    //If the vectors are COMPLEX -> DOT_PRODUCT(VECTOR_A, VECTOR_B) = SUM(CONJG(VECTOR_A)*VECTOR_B)
-    for (int i = 0; i < c_count; i++)
+    const int NSPM = 864;
+    const int navg = sum_ia(navmask,0,nframes);
+    if (navg == 0) return 0.0;
+
+    // The two sync words form one circular correlation template.
+    if (!msk144_sync_spectrum_valid)
     {
-        sum += (a[i+a_b]+a[i+b_b]) * conj(c[i]);
+        pomAll.zero_double_comp_beg_end(msk144_sync_spectrum,0,NSPM);
+        for (int i = 0; i < 42; ++i)
+        {
+            msk144_sync_spectrum[i] = cb_msk144[i];
+            msk144_sync_spectrum[335+i] = cb_msk144[i];
+        }
+        f2a.four2a_c2c(msk144_sync_spectrum,NSPM,-1,1);
+        for (int i = 0; i < NSPM; ++i)
+            msk144_sync_spectrum[i] = conj(msk144_sync_spectrum[i])/NSPM;
+        msk144_sync_spectrum_valid = true;
     }
-    return sum;
-}
-void DecoderMs::msk144_freq_search(double complex *cdat,double fc,int if1,int if2,double delf,int nframes,
-                                   int *navmask,double &xmax,double &bestf,double complex *cs,double *xccs)/*double complex *cdat2,*/
-{
-    const int NSPM=864;
-    const int c_cdat2 = NSPM*8;//NSPM*nframes nframes=max=8
-    int navg;
-    double complex c[NSPM];
-    double complex ct2[2*NSPM];
-    double complex cc[NSPM];
-    double xcc[NSPM];
 
-    double complex cdat2[c_cdat2];
-    //zero_double_comp_beg_end(cdat2,0,c_cdat2);
-
-    navg = sum_ia(navmask,0,nframes); //=1.68->nframes no 3   navg=sum(navmask)
-    int n=nframes*NSPM; //n=nframes*NSPM
-    //qDebug()<<nframes;
-    double fac=1.0/(48.0*sqrt((double)navg));//fac=1.0/(48.0*sqrt(float(navg)))
-
+    double bestPower = 0.0;
     for (int ifr = if1; ifr < if2; ++ifr)
-    {//do ifr=if1,if2            //!Find freq that maximizes sync
-        double ferr=(double)ifr*delf; //ferr=ifr*delf
-        tweak1(cdat,n,-(fc+ferr),cdat2);//call tweak1(cdat,n,-(fc+ferr),cdat2)
-        pomAll.zero_double_comp_beg_end(c,0,NSPM);//c=0
+    {
+        const double ferr = ifr*delf;
+        const double dphi = -twopi*(fc+ferr)/DEC_SAMPLE_RATE;
+        const double complex sampleStep = cos(dphi)+sin(dphi)*I;
+        const double complex frameStep = cos(NSPM*dphi)+sin(NSPM*dphi)*I;
 
-        for (int i = 0; i < nframes; ++i)
-        {//do i=1,nframes
-            int ib=i*NSPM;//ib=(i-1)*NSPM+1
-            //int ie=ib+NSPM-0;//ie=ib+NSPM-1
-            if ( navmask[i] == 1 )//HV->1 then  if( navmask(i) .eq. 1 ) then
+        // Apply the frame phase while averaging and the sample phase once
+        // to the sum. The starting phase matches tweak1().
+        double complex c[NSPM] = {};
+        double complex framePhase = 1.0;
+        for (int frame = 0; frame < nframes; ++frame)
+        {
+            if (navmask[frame] == 1)
             {
-                for (int z = 0; z < NSPM; ++z)
-                    c[z]+=cdat2[z+ib];//c=c+cdat2(ib:ie)
+                const double complex *samples = cdat+frame*NSPM;
+                for (int i = 0; i < NSPM; ++i)
+                    c[i] += samples[i]*framePhase;
             }
+            framePhase *= frameStep;
         }
 
-        //zero_double_comp_beg_end(cc,0,NSPM);//2.28 cc=0
+        double complex correlation[NSPM];
+        double complex samplePhase = 1.0+I;
         for (int i = 0; i < NSPM; ++i)
         {
-            ct2[i]=c[i];          //ct2(1:NSPM)=c
-            ct2[i+NSPM]=c[i];     //ct2(NSPM+1:2*NSPM)=c
-            cc[i]=0.0+0.0*I;
+            samplePhase *= sampleStep;
+            c[i] *= samplePhase;
+            correlation[i] = c[i];
         }
-        double xb = 0.0;
-        for (int ish = 0; ish < NSPM; ++ish)
-        {//do ish=0,NSPM-1
-            //cc(ish)=dot_product(ct2(1+ish:42+ish)+ct2(337+ish:378+ish),cb(1:42))
-            cc[ish]=dot_product_dca_sum_dca_dca(ct2,ish,335+ish,cb_msk144,42);//2.06 336-1 tested
-            xcc[ish]=cabs(cc[ish]);         //xcc=abs(cc)
+        f2a.four2a_c2c(correlation,NSPM,-1,1);
+        for (int i = 0; i < NSPM; ++i)
+            correlation[i] *= msk144_sync_spectrum[i];
+        f2a.four2a_c2c(correlation,NSPM,1,1);
 
-            double xb1 = xcc[ish]*fac;//2.28
-            if (xb1>xb) xb=xb1;
-        }
-
-        //for (int i = 0; i < NSPM; i++)
-        //xcc[i]=cabs(cc[i]);         //xcc=abs(cc)
-
-        //double xb=maxval_da_beg_to_end(xcc,0,NSPM)*fac;   //xb=maxval(xcc)*fac
-        if (xb>xmax) //then//c++   ==.EQ. !=.NE. >.GT. <.LT. >=.GE. <=.LE.
+        double peakPower = 0.0;
+        for (int i = 0; i < NSPM; ++i)
         {
-            xmax=xb;
-            bestf=ferr;//qDebug()<<ferr;
+            const double re = creal(correlation[i]);
+            const double im = cimag(correlation[i]);
+            const double power = re*re+im*im;
+            if (power > peakPower) peakPower = power;
+        }
+        if (peakPower > bestPower)
+        {
+            bestPower = peakPower;
+            bestf = ferr;
             for (int i = 0; i < NSPM; ++i)
             {
-                cs[i]=c[i];                //cs=c
-                xccs[i]=xcc[i];            //xccs=xcc
+                cs[i] = c[i];
+                xccs[i] = cabs(correlation[i]);
             }
         }
     }
+    return sqrt(bestPower)/(48.0*sqrt(static_cast<double>(navg)));
 }
 
 void DecoderMs::msk144sync(double complex *cdat,int nframes,int ntol,double delf,int *navmask,int npeaks,double fc,double &fest,int *npklocs,int &nsuccess,double complex *c)
 {
-    const int NSPM=864;
-    //double xcc[NSPM];                //real xcc(0:NSPM-1)
-
-    //const int c_cdat2_ = NSPM*8;//NSPM*nframes nframes=max=8
-
-    /*double complex cdat2_[8][c_cdat2_]; //nframes=max=8 complex cdat2(NSPM*nframes,8)
-    double xccs_[8][NSPM];           //real xccs(0:NSPM-1,8)
-    double complex cs_[8][NSPM];       //complex cs(NSPM,8) //complex cs(NSPM)
-    double xm[8];
-    double bf[8];
-    zero_double_beg_end(xm,0,8);
-    zero_double_beg_end(bf,0,8);*/
-
-    //double complex cdat2_[c_cdat2_];
-    //double complex cs_[NSPM];
-    double xccs_[NSPM];
-    double xm = 0.0;
-    double bf = 0.0;
-    //zero_double_comp_beg_end(cdat2_,0,c_cdat2_);
-    //zero_double_comp_beg_end(cs_,0,NSPM);
-    //zero_double_beg_end(xccs_,0,NSPM);
-
-    //integer OMP_GET_NUM_THREADS
+    const int NSPM = 864;
+    double xccs[NSPM];
+    double bestf = 0.0;
     first_msk144();
 
-    int nfreqs=2*(int)(ntol/delf) + 1;
+    const int steps = static_cast<int>(ntol/delf);
+    const double sync = msk144_freq_search(cdat,fc,-steps,steps > 0 ? steps : 1,delf,nframes,navmask,bestf,c,xccs);
+    fest = fc+bestf;
+    nsuccess = 0;
+    if (sync < 1.3) return;
 
-    int nthreads=1;//1;
-    //!$ nthreads=min(8,int(OMP_GET_MAX_THREADS(),4))
-    int nstep=nfreqs/nthreads;
-
-    //!$OMP PARALLEL NUM_THREADS(nthreads) PRIVATE(id,if1,if2)
-    int id=1;//1;
-    //!$ id=OMP_GET_THREAD_NUM() + 1            !Thread id = 1,2,...
-    int if1=-(int)(ntol/delf) + (id-1)*nstep;
-    int if2=if1+nstep-1;//-1
-    if (id==nthreads) if2=(int)(ntol/delf);
-    //call msk144_freq_search(cdat,fc,if1,if2,delf,nframes,navmask,cb,    &
-    //cdat2(1,id),xm(id),bf(id),cs(1,id),xccs(1,id))
-    //if(ntol!=8)
-    //qDebug()<<fc<<if1<<if2<<delf<<ntol;
-    //msk144_freq_search(cdat,fc,if1,if2,delf,nframes,navmask,cdat2_[id-1],xm[id-1],bf[id-1],cs_[id-1],xccs_[id-1]);
-    //msk144_freq_search(cdat,fc,if1,if2,delf,nframes,navmask,xm,bf,cs_,xccs_);/*cdat2_,*/
-    msk144_freq_search(cdat,fc,if1,if2,delf,nframes,navmask,xm,bf,c,xccs_);
-
-    //double xmax=xm[0];// xmax=xm(1)
-    //fest=fc+bf[0]; //fest=fc+bf(1)
-    //double xmax=xm;
-    fest=fc+bf;
-    //if(fest>=1499 && fest<=1501)
-    //qDebug()<<"XXXXX"<<fest<<xmax;
-
-    /*for (int i = 0; i < NSPM; i++)
-    {
-        //c[i]=cs_[0][i];        //c=cs(1:NSPM,1)
-        //xcc[i]=xccs_[0][i];    //xcc=xccs(0:NSPM-1,1)
-        c[i]=cs_[i];
-        //xcc[i]=xccs_[i];
-    }*/
-
-    //c++   ==.EQ. !=.NE. >.GT. <.LT. >=.GE. <=.LE.
-    /*if (nthreads>1) //then
-    {
-        for (int i = 1; i < nthreads; i++)
-        {//do i=2,nthreads
-            if (xm[i]>xmax) //then
-            {
-                xmax=xm[i];
-                fest=fc+bf[i];
-                for (int j = 0; j < NSPM; j++)
-                {
-                    c[j]=cs_[i][j];        //c=cs(1:NSPM,i)
-                    xcc[j]=xccs_[i][j];   // xcc=xccs(0:NSPM-1,i)
-                }
-            }
-        }
-    }*/
-
-    //! Find npeaks largest peaks
     for (int ipk = 0; ipk < npeaks; ++ipk)
-    {//do ipk=1,npeaks
-        //iloc=maxloc(xcc)
-        //ic2=iloc(1)
-        int ic2 = pomAll.maxloc_da_beg_to_end(xccs_,0,NSPM);
-        npklocs[ipk]=ic2;
-        //pkamps[ipk]=xcc[ic2-1]; //pkamps(ipk)=xcc(ic2-1)
-
-        //xcc(max(0,ic2-7):min(NSPM-1,ic2+7))=0.0
-        //for (int i = fmax(0,ic2-7); i < fmin(NSPM-0,ic2+7); i++)
-        //xcc[i]=0.0;
-        // ccm(max(0,ic2-7):min(NSPM-1,ic2+7))=0.0
-        pomAll.zero_double_beg_end(xccs_,(int)fmax(0,ic2-7),(int)fmin(NSPM-1,ic2+7));
+    {
+        const int peak = pomAll.maxloc_da_beg_to_end(xccs,0,NSPM);
+        npklocs[ipk] = peak;
+        pomAll.zero_double_beg_end(xccs,(int)fmax(0,peak-7),(int)fmin(NSPM-1,peak+7));
     }
-
-    nsuccess=0;
-    //1.3   HV 3.0 maybe
-    if ( xm >= 1.3 ) nsuccess=1;
-
+    nsuccess = 1;
 }
 void DecoderMs::msk144spd(double complex *cbig,int n,int &nsuccess,QString &msgreceived,double fc,double &fret,
                           double &tret,char &ident,int &navg,double complex *ct, double *softbits)

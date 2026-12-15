@@ -904,6 +904,8 @@ private:
     double pp_msk144[12];
     double rcw_msk144[12];
     double complex cb_msk144[42];
+    double complex msk144_sync_spectrum[864];
+    bool msk144_sync_spectrum_valid;
     bool f_first_msk144;
     double dt_msk144;
     double fs_msk144;
@@ -930,7 +932,7 @@ private:
     void copy_dca_or_sum_max3dca(double complex *a,int a_cou, double complex *b, int b_beg,
                                  double complex *c=0, int c_beg=-1, double complex *d=0, int d_beg=-1);
     double sum_da(double*a,int a_beg,int a_end);
-    int sum_ia(int*a,int a_beg,int a_end);
+    int sum_ia(const int*a,int a_beg,int a_end);
     //void set_ba(bool *a,int a_beg,int a_end,bool f);
     int maxloc_absdca_beg_to_end(double complex*a,int a_beg,int a_end);
     //int maxloc_abs_dca(double  complex *a,int a_beg,int a_end);
@@ -950,7 +952,6 @@ private:
     int s_nsnrlastswl;
     QString s_msglastswl;
     double complex dot_product_dca_dca(double complex *a,int b_a,double complex *b,int b_b,int count);
-    double complex dot_product_dca_sum_dca_dca(double complex *a,int a_b,int b_b,double complex *c,int c_count);
     void msk144sync(double complex *cdat,int nframes,int ntol,double delf,int *navmask,int npeaks,double fc,double &fest,int *npklocs,int &nsuccess,double complex *c);
     void msk144spd(double complex *cdat,int np,int &nsuccess,QString &msgreceived,double fc,double &fest,double &tdec,char &ident,int &navg,double complex *ct,double *softbits);
     int navg_sq;
@@ -980,8 +981,8 @@ private:
                                double t0,int navg,int ncorrected,double eyeopening,char ident);
     QString str_round_20ms(double v);
     void msk_144_40_rtd(double *d2,int n,double s_istart,bool);
-    void msk144_freq_search(double complex *cdat,double fc,int if1,int if2,double delf,int nframes,
-                            int *navmask,double &xmax,double &bestf,double complex *cs,double *xccs);/*double complex *cdat2,*/
+    double msk144_freq_search(const double complex *cdat,double fc,int if1,int if2,double delf,int nframes,
+                              const int *navmask,double &bestf,double complex *cs,double *xccs);
     ///rtd msk144 end/////
     double MskPingDuration(double *detmet_dur,int istp_real,int il,double level,int nstepsize,int nspm,double dt);
     void SetDecodetTextMsk2DL(QStringList);//2.46

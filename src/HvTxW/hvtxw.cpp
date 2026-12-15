@@ -5,8 +5,15 @@
 #define _BANDS_H_
 #define _FREQTOBAND_H_
 #include "hvtxw.h"
+#include "hvmeteorscatter.h"
 #include "../config_str_color.h"
 #include "config_rpt_all.h"
+#include <QComboBox>
+#include <QSpinBox>
+#include <QIntValidator>
+#include <QLocale>
+#include <QMenu>
+#include <limits>
 //#include <QtGui>
 
 HvLabAutoSeq::HvLabAutoSeq(bool f,QWidget * parent )
@@ -676,6 +683,7 @@ HvTxW::HvTxW(QString inst,QString path,int lid,bool f,int x,int y,QWidget * pare
     connect(TRadioAndNetW, SIGNAL(EmitUploadClubLogInfo(QString)), THvLogW, SLOT(SetUploadClubLogInfo(QString)));
 
     connect(THvLogW, SIGNAL(EmitMarkTextLogAll(QStringList,int)), this, SLOT(SetMarkTextLogAll(QStringList,int)));
+    connect(THvLogW,&HvLogW::EmitWorkedCalls,this,&HvTxW::EmitWorkedCalls);
     //connect(THvLogW, SIGNAL(EmitMarkTextLoc(QStringList)), this, SLOT(SetMarkTextLoc(QStringList)));
     s_list_log_mark_txt.clear();
     s_list_log_mark_txt_p1 = 50;
@@ -845,8 +853,6 @@ HvTxW::HvTxW(QString inst,QString path,int lid,bool f,int x,int y,QWidget * pare
     //l_dey->setFont(f_t);
     l_dey->setContentsMargins(0,0,0,0);
     //l_dey->setFixedWidth(85);//110 stop v 1.24 hv hide end dey for w10
-    sb_dt = new HvSpinBoxDt(dsty);
-    connect(sb_dt,SIGNAL(EmitValueChanged(int)),this,SIGNAL(EmitOffsetDt(int)));
 
     QHBoxLayout *H_detm = new QHBoxLayout();
     H_detm->setContentsMargins (1,1,1,1);
@@ -855,9 +861,7 @@ HvTxW::HvTxW(QString inst,QString path,int lid,bool f,int x,int y,QWidget * pare
     H_detm->setAlignment(l_dey, Qt::AlignVCenter);
     H_detm->addWidget(l_time);
     H_detm->setAlignment(l_time,Qt::AlignCenter);
-    H_detm->addWidget(sb_dt);
     H_detm->setAlignment(Qt::AlignCenter);
-    sb_dt->SetHidden(true);
 
     QVBoxLayout *V_dt = new QVBoxLayout();
     V_dt->setContentsMargins (1,1,1,1);
@@ -898,18 +902,37 @@ HvTxW::HvTxW(QString inst,QString path,int lid,bool f,int x,int y,QWidget * pare
     //l_dst->setFixedWidth(60);
     l_dist = new QLabel();
     //l_dist->setFixedWidth(65);
-    QLabel *l_bea = new QLabel();
-    l_bea->setText(tr("Azimuth")+":");
-    l_bea->setContentsMargins(6,0,0,0);
-    //l_bea->setFixedWidth(60);
     l_beam = new QLabel();
-    //l_beam->setFixedWidth(60);
-    QLabel *l_e = new QLabel();
-    l_e->setText(tr("Elevation")+":");
-    l_e->setContentsMargins(6,0,0,0);
-    //l_e->setFixedWidth(15);
+    l_beam->setObjectName("directAzimuth");
+    l_beam->setToolTip(tr("Direct bearing to the other station, measured from true north."));
     l_el = new QLabel();
+    l_el->setObjectName("meteorElevation");
     l_haz = new QLabel();
+    l_haz->setObjectName("meteorAzimuth");
+    reverseAzimuth = new QLabel();
+    reverseAzimuth->setObjectName("reverseAzimuth");
+    reverseAzimuth->setToolTip(tr("Direct bearing from the other station back to yours."));
+    reverseElevation = new QLabel();
+    reverseElevation->setObjectName("reverseElevation");
+    reverseHotAzimuth = new QLabel();
+    reverseHotAzimuth->setObjectName("reverseHotAzimuth");
+
+    meteorShower = new QComboBox(this);
+    meteorShower->setObjectName("meteorShower");
+    meteorShower->setAccessibleName(tr("Meteor shower"));
+    meteorShower->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    meteorShower->addItem(tr("Sporadic"),QStringLiteral("sporadic"));
+    for (const auto &shower : MeteorScatter::showers)
+        meteorShower->addItem(tr(shower.name),QString::fromLatin1(shower.code));
+
+    meteorHeight = new QSpinBox(this);
+    meteorHeight->setObjectName("meteorTrailHeight");
+    meteorHeight->setAccessibleName(tr("Trail height"));
+    meteorHeight->setRange(MeteorScatter::minHeightKm,MeteorScatter::maxHeightKm);
+    meteorHeight->setValue(MeteorScatter::defaultHeightKm);
+    meteorHeight->setSuffix(tr(" km"));
+    meteorHeight->setKeyboardTracking(false);
+    pointingUtc = QDateTime::currentDateTimeUtc();
     l_loc_from_db =  new QLabel("DB: NA");
 
     s_dist = "NA";
@@ -944,18 +967,82 @@ HvTxW::HvTxW(QString inst,QString path,int lid,bool f,int x,int y,QWidget * pare
     H_locdb->setAlignment(Qt::AlignCenter);
     //H_locdb->setAlignment(pb_adddb,Qt::AlignLeft);
 
-    QHBoxLayout *H_lc = new QHBoxLayout();
-    H_lc->setContentsMargins (1, 1, 1, 1);
-    H_lc->setSpacing(3);
-    H_lc->addWidget(l_haz);
-    H_lc->addWidget(l_bea);
-    H_lc->addWidget(l_beam);
-    H_lc->addWidget(l_e);
-    H_lc->addWidget(l_el);
-    H_lc->addWidget(l_dst);
-    H_lc->addWidget(l_dist);
-    //H_lc->setAlignment(Qt::AlignCenter);
-    //H_lc->addWidget(l_loc_from_db);
+    dfMemoryPanel = new QWidget(this);
+    auto *dfMemoryRow = new QHBoxLayout(dfMemoryPanel);
+    dfMemoryPanel->setVisible(s_mode == 0);
+    dfMemoryRow->setContentsMargins(0,0,0,0);
+    dfMemoryRow->setSpacing(4);
+    dfMemory = new QLineEdit(this);
+    dfMemory->setObjectName("storedDf");
+    dfMemory->setAccessibleName(tr("DF in hertz"));
+    dfMemory->setPlaceholderText(tr("Hz"));
+    auto *dfValidator = new QIntValidator(std::numeric_limits<int>::min(),std::numeric_limits<int>::max(),dfMemory);
+    QLocale dfLocale = QLocale::c();
+    dfLocale.setNumberOptions(QLocale::RejectGroupSeparator);
+    dfValidator->setLocale(dfLocale);
+    dfMemory->setValidator(dfValidator);
+    dfMemory->setMaximumWidth(72);
+    dfMemory->setToolTip(tr("Frequency offset for this callsign, band and mode."));
+    applyEnteredDf = new QPushButton(tr("Set"),dfMemoryPanel);
+    applyEnteredDf->setObjectName("applyEnteredDf");
+    applyEnteredDf->setToolTip(tr("Set the entered offset relative to the original dial frequency."));
+    applySelectedDf = new QPushButton(tr("From decode"),dfMemoryPanel);
+    applySelectedDf->setObjectName("tuneDecodeDf");
+    resetAppliedDf = new QPushButton(tr("Reset"),dfMemoryPanel);
+    resetAppliedDf->setObjectName("resetDf");
+    resetAppliedDf->setToolTip(tr("Restore the dial frequency before the DF correction."));
+    auto *databaseButton = new QPushButton(tr("Database"),dfMemoryPanel);
+    databaseButton->setObjectName("dfDatabase");
+    auto *dfMenu = new QMenu(databaseButton);
+    auto *readDf = dfMenu->addAction(tr("Read DF for this callsign"));
+    auto *saveDf = dfMenu->addAction(tr("Save DF for this callsign"));
+    readDf->setObjectName("lookupDf");
+    saveDf->setObjectName("saveDf");
+    databaseButton->setMenu(dfMenu);
+    for (auto *button : {applyEnteredDf,applySelectedDf,resetAppliedDf,databaseButton})
+        button->setFixedHeight(21);
+    connect(readDf,&QAction::triggered,this,&HvTxW::ReadDfMemory);
+    connect(saveDf,&QAction::triggered,this,&HvTxW::SaveDfMemory);
+    connect(dfMemory,&QLineEdit::textChanged,this,&HvTxW::RefreshDfControls);
+    connect(applyEnteredDf,&QPushButton::clicked,this,[this] {
+        if (dfMemory->hasAcceptableInput()) SetDfCorrection(dfMemory->text().toInt(),false);
+    });
+    connect(applySelectedDf,&QPushButton::clicked,this,&HvTxW::EmitTuneSelectedDecode);
+    connect(resetAppliedDf,&QPushButton::clicked,this,&HvTxW::ResetDf);
+    dfMemoryRow->addWidget(new QLabel(tr("DF"),dfMemoryPanel));
+    dfMemoryRow->addWidget(dfMemory);
+    dfMemoryRow->addWidget(applyEnteredDf);
+    dfMemoryRow->addWidget(applySelectedDf);
+    dfMemoryRow->addWidget(resetAppliedDf);
+    dfMemoryRow->addWidget(databaseButton);
+    dfMemoryRow->addStretch();
+    SetSelectedDecodeDf(false,0);
+
+    QGridLayout *pointing = new QGridLayout();
+    pointing->setContentsMargins(2,0,2,0);
+    pointing->setHorizontalSpacing(8);
+    pointing->setVerticalSpacing(1);
+    pointing->addWidget(new QLabel(tr("Azimuth")),0,1,Qt::AlignHCenter);
+    pointing->addWidget(new QLabel(tr("Hot azimuth")),0,2,Qt::AlignHCenter);
+    pointing->addWidget(new QLabel(tr("Elevation")),0,3,Qt::AlignHCenter);
+    pointing->addWidget(new QLabel(tr("To station")),1,0);
+    pointing->addWidget(new QLabel(tr("From station")),2,0);
+    pointing->addWidget(l_beam,1,1,Qt::AlignHCenter);
+    pointing->addWidget(l_haz,1,2,Qt::AlignHCenter);
+    pointing->addWidget(l_el,1,3,Qt::AlignHCenter);
+    pointing->addWidget(reverseAzimuth,2,1,Qt::AlignHCenter);
+    pointing->addWidget(reverseHotAzimuth,2,2,Qt::AlignHCenter);
+    pointing->addWidget(reverseElevation,2,3,Qt::AlignHCenter);
+
+    QHBoxLayout *meteorControls = new QHBoxLayout();
+    meteorControls->setContentsMargins(2,0,2,0);
+    meteorControls->setSpacing(4);
+    meteorControls->addWidget(meteorShower);
+    meteorControls->addWidget(new QLabel(tr("Height")));
+    meteorControls->addWidget(meteorHeight);
+    meteorControls->addStretch();
+    meteorControls->addWidget(l_dst);
+    meteorControls->addWidget(l_dist);
 
     le_mon_call1 = new HvInLe("call_mon_1", tr("R1")+":",dsty);
     //le_his_call->setFixedWidthLine(120);//95
@@ -1031,8 +1118,9 @@ HvTxW::HvTxW(QString inst,QString path,int lid,bool f,int x,int y,QWidget * pare
 
     V_dt->addLayout(H_locdb);
     V_dt->setAlignment(LeHisLoc,Qt::AlignCenter);
-    V_dt->addLayout(H_lc);
-    V_dt->setAlignment(H_lc,Qt::AlignCenter);
+    V_dt->addWidget(dfMemoryPanel);
+    V_dt->addLayout(pointing);
+    V_dt->addLayout(meteorControls);
 
     V_dt->addLayout(H_mon_calls);
     V_dt->setAlignment(H_mon_calls,Qt::AlignCenter);
@@ -1080,6 +1168,9 @@ HvTxW::HvTxW(QString inst,QString path,int lid,bool f,int x,int y,QWidget * pare
     s_band = "70 MHz";
     //end 1.61= CAT
     ReadSettings();
+    connect(meteorShower,QOverload<int>::of(&QComboBox::currentIndexChanged),this,&HvTxW::CalcDistance);
+    connect(meteorHeight,QOverload<int>::of(&QSpinBox::valueChanged),this,&HvTxW::CalcDistance);
+    CalcDistance();
 }
 HvTxW::~HvTxW()
 {
@@ -1175,7 +1266,6 @@ void HvTxW::SetFont(QFont f)
     l_time->setFont(f_t);
     f_t.setPointSize(f.pointSize()+3);//f_t.setPointSize(12);
     l_dey->setFont(f_t);
-    sb_dt->setFont(f);
     l_mycall_loc->setFont(f_t);
 
     //QFont f_tl = font();
@@ -1248,6 +1338,8 @@ void HvTxW::SetUdpDecClr()
 void HvTxW::SetTxActive(int i)
 {
     THvCatDispW->SetTxActive(i);
+    catTransmitting = i != 0;
+    RefreshDfControls();
 }
 void HvTxW::CloseBcnList()
 {
@@ -1933,7 +2025,7 @@ void HvTxW::AddToLog_p(bool direct_save_to_log)//false direct save to log off;  
             sb_txsn->SetValue(sn+1);
         }
 
-        if (s_txt_mark[19] || s_txt_mark[22])
+        if (filterWorkedBefore || s_txt_mark[19] || s_txt_mark[22])
         {
             THvLogW->SetMarkTextAllRuleChanged(s_txt_mark,s_mode,s_band);
         }
@@ -2037,7 +2129,7 @@ void HvTxW::AddToLogMultiAnswerQSO(QStringList l)
             sb_txsn_v2->SetValue(sn+1);
         }
 
-        if (s_txt_mark[19] || s_txt_mark[22])
+        if (filterWorkedBefore || s_txt_mark[19] || s_txt_mark[22])
         {
             THvLogW->SetMarkTextAllRuleChanged(s_txt_mark,s_mode,s_band);
         }
@@ -2575,7 +2667,11 @@ void HvTxW::AddDb()
     {
         QStringList list;
         list << le_his_call->getText() << LeHisLoc->getText();
-        TMsDb->SetToDbNew(list);
+        if (!TMsDb->SetToDbNew(list))
+        {
+            QMessageBox::warning(this,"Better MSHV",tr("Could not save the station database."));
+            return;
+        }
         //LeHisLoc->setErrorColorLe(true);
         CheckBD();
     }
@@ -2586,6 +2682,45 @@ void HvTxW::CheckBD()
     //LeHisLoc->SetText(TMsDb->CheckBD(le_his_call->getText()));
     Check("call");
     //LeHisLoc->setErrorColorLe(false);
+}
+void HvTxW::RefreshDfMemoryContext()
+{
+    if (!dfMemory) return;
+    const QString context = le_his_call->getText()+"|"+s_band+"|"+ModeStr(s_mode);
+    if (dfMemoryContext == context) return;
+    dfMemoryContext = context;
+    dfMemory->clear();
+    dfMemory->setToolTip(tr("Frequency offset for this callsign, band and mode."));
+}
+void HvTxW::ReadDfMemory()
+{
+    int offset = 0;
+    if (TMsDb->GetDf(le_his_call->getText(),s_band,ModeStr(s_mode),offset))
+        dfMemory->setText(QString::number(offset));
+    else
+    {
+        dfMemory->clear();
+        dfMemory->setToolTip(tr("No DF stored for this callsign, band and mode."));
+    }
+}
+void HvTxW::SaveDfMemory()
+{
+    if (block_call || !dfMemory->hasAcceptableInput())
+    {
+        QMessageBox::information(this,"Better MSHV",tr("Enter a valid callsign and DF in hertz."));
+        return;
+    }
+    if (!TMsDb->SaveDf(le_his_call->getText(),s_band,ModeStr(s_mode),dfMemory->text().toInt()))
+    {
+        QMessageBox::warning(this,"Better MSHV",tr("Could not save the station database."));
+        return;
+    }
+    dfMemory->setToolTip(tr("DF saved for this callsign, band and mode."));
+}
+void HvTxW::RememberDecodedDf(const QString &call,int offset)
+{
+    if (!block_call && call == le_his_call->getText())
+        dfMemory->setText(QString::number(offset));
 }
 void HvTxW::ExpandShrinkDf(bool f)//2.05
 {
@@ -2897,9 +3032,86 @@ bool HvTxW::FindRigBandFromFreq(QString f)
     if (s_band!=band && idband>=0) emit EmitRigBandFromFreq(idband);
     return isStdBand;
 }
+void HvTxW::SetWorkedBeforeFiltering(bool enabled)
+{
+    if (filterWorkedBefore == enabled) return;
+    filterWorkedBefore = enabled;
+    THvLogW->SetWorkedBeforeFilter(enabled);
+    THvLogW->SetMarkTextAllRuleChanged(s_txt_mark,s_mode,s_band);
+}
+void HvTxW::TuneFromDf(int offset)
+{
+    SetDfCorrection(offset,true);
+}
+bool HvTxW::CanTuneDf() const
+{
+    return s_mode == 0 && !f_tx_rx && !catTransmitting && !f_block_emit_freq_to_rig;
+}
+void HvTxW::SetSelectedDecodeDf(bool ready,int offset)
+{
+    selectedDecodeDfReady = ready;
+    applySelectedDf->setToolTip(ready ? tr("Apply %1 Hz from the selected decode.").arg(offset)
+                                    : tr("Select an MSK144 decode received on the current frequency."));
+    RefreshDfControls();
+}
+void HvTxW::RefreshDfControls()
+{
+    if (!dfMemory) return;
+    const bool ready = CanTuneDf() && FREQ_GLOBAL.toLongLong() > 0;
+    applyEnteredDf->setEnabled(ready && dfMemory->hasAcceptableInput());
+    applySelectedDf->setEnabled(ready && selectedDecodeDfReady);
+    resetAppliedDf->setEnabled(ready && (dfBaseHz != 0 || !dfMemory->text().isEmpty()));
+}
+void HvTxW::ClearDfCorrection()
+{
+    dfBaseHz = 0;
+    dfTargetHz = 0;
+    dfPreviousHz = 0;
+    RefreshDfControls();
+}
+void HvTxW::TrackDfDial(qint64 dial)
+{
+    if (dfBaseHz != 0)
+    {
+        if ((dial == dfBaseHz && dfTargetHz == dfBaseHz) ||
+            (dial != dfBaseHz && dial != dfPreviousHz && dial != dfTargetHz))
+            ClearDfCorrection();
+    }
+    RefreshDfControls();
+}
+void HvTxW::ResetDf()
+{
+    SetDfCorrection(0,false);
+    dfMemory->setText("0");
+}
+void HvTxW::SetDfCorrection(int offset,bool fromDecode)
+{
+    if (!CanTuneDf()) return;
+    bool valid = false;
+    const qint64 dial = FREQ_GLOBAL.toLongLong(&valid);
+    if (!valid || dial <= 0) return;
+
+    // Recorded or typed offsets are relative to the original dial. A decode measures
+    // the remaining offset relative to the frequency at which it was received.
+    const qint64 base = dfBaseHz == 0 ? dial : dfBaseHz;
+    const qint64 reference = fromDecode ? dial : base;
+    const qint64 correction = lowerSideband ? -qint64(offset) : qint64(offset);
+    if (correction > std::numeric_limits<qint64>::max()-reference) return;
+    const qint64 targetHz = reference+correction;
+    if (targetHz <= 0 || (dfBaseHz == 0 && targetHz == dial)) return;
+    if (targetHz == dfTargetHz) return;
+
+    dfBaseHz = base;
+    dfPreviousHz = dfTargetHz == 0 ? dial : dfTargetHz;
+    dfTargetHz = targetHz;
+    SetOperatingFrequency(3,QString::number(targetHz));
+    RefreshDfControls();
+}
 void HvTxW::SetModeGlobalFromRigCat(QString s)
 {
     THvCatDispW->SetMode(s);
+    const QString mode = s.toUpper();
+    lowerSideband = mode.contains("LSB") || mode == "DATA-L";
 }
 void HvTxW::SetGUbMK(bool f)
 {
@@ -2961,6 +3173,7 @@ void HvTxW::SetFreqGlobalFromRigCat(QString s)
     _freq_from_app_rig_ = true;
 
     FREQ_GLOBAL = l.at(0);
+    TrackDfDial(FREQ_GLOBAL.toLongLong());
     THvCatDispW->SetFreq(FREQ_GLOBAL);
     TRadioAndNetW->SetFreqGlobal(FREQ_GLOBAL);
     THvLogW->SetFreqGlobal(FREQ_GLOBAL);
@@ -2980,6 +3193,11 @@ void HvTxW::SetRigCatActiveAndRead(bool f,QString s)//2.53
 }
 void HvTxW::SetDefFreqGlobal(int id,QString user_frq)
 {
+    ClearDfCorrection();
+    SetOperatingFrequency(id,user_frq);
+}
+void HvTxW::SetOperatingFrequency(int id,QString user_frq)
+{
     QString tfrq = user_frq; //qDebug()<<"SetDefFreqGlobal="<<id<<user_frq<<f_block_emit_freq_to_rig;
     if (tfrq=="default") TRadioAndNetW->FindFreqRadList(0,tfrq);//0 to hz
     else FindRigBandFromFreq(tfrq);  //if user_frq
@@ -2987,10 +3205,12 @@ void HvTxW::SetDefFreqGlobal(int id,QString user_frq)
     if (!rig_cat_active_and_read)//no read rig default settings
     {
         FREQ_GLOBAL = tfrq;
+        TrackDfDial(FREQ_GLOBAL.toLongLong());
         TRadioAndNetW->SetFreqGlobal(FREQ_GLOBAL);
         THvCatDispW->SetFreq(FREQ_GLOBAL);
         THvLogW->SetFreqGlobal(FREQ_GLOBAL);
         THvCatDispW->SetMode("USB");
+        lowerSideband = false;
     }
     if (!f_block_emit_freq_to_rig)
     {
@@ -3065,6 +3285,9 @@ void HvTxW::ModeChanget(int mode,bool f)
     RefreshBackupDB(); //2.33 work here or from SetMacros
 
     s_mode = mode;
+    ClearDfCorrection();
+    dfMemoryPanel->setVisible(s_mode == 0);
+    RefreshDfMemoryContext();
     allq65 = false;
     alljt65 = false;
     s_bvhf_jt65 = f;
@@ -3074,7 +3297,6 @@ void HvTxW::ModeChanget(int mode,bool f)
     AutoSeqLab->setHidden(true);
     TQueuedCall->ClrQueuedCall(false);//2.02 Queued
     f_two_no_sdtc = false;
-    sb_dt->SetHidden(true);
 
     if (mode == 0)
     {//Default values for MSK144
@@ -3177,7 +3399,6 @@ void HvTxW::ModeChanget(int mode,bool f)
         SetShowMoni12MoonD(true);
         AutoSeqLab->setHidden(false);
         f_two_no_sdtc = true;
-        sb_dt->SetHidden(false);
     }
     if (mode == 12)
     {//Default values for MSKMS
@@ -3216,7 +3437,6 @@ void HvTxW::ModeChanget(int mode,bool f)
         f_two_no_sdtc = true;
     }
 
-	sb_dt->SetMode(s_mode);
     TRadioAndNetW->SetModeForFreqFromMode(s_mode);
     SB_DfTolerance1->SetMode(mode);
 
@@ -3241,7 +3461,7 @@ void HvTxW::ModeChanget(int mode,bool f)
         SetDefFreqGlobal(1,"default");//2.74 0=mybe frq,no mod, 1=mybe frq,mod, 2=frq,mod, 3=frq,no mod
     }
 
-    if (s_txt_mark[19] || s_txt_mark[22])
+    if (filterWorkedBefore || s_txt_mark[19] || s_txt_mark[22])
     {
         THvLogW->SetMarkTextAllRuleChanged(s_txt_mark,s_mode,s_band);
         //qDebug()<<"SetMarkTextQsoB4====== Mode"<<s_mode;
@@ -3257,6 +3477,7 @@ void HvTxW::SetBand(QString s,int id)
     if (s_band==s) return;//only once because is radio buttons
 
     s_band = s;
+    RefreshDfMemoryContext();
     if (s_mode==11 || s_mode==13 || s_mode==18 || allq65) fpsk_restrict = true; //only ft8 ft4  || allq65
 
     //l_mycall_loc->setText(list_macros.at(0)+" "+list_macros.at(1)+"   Band "+s_band);
@@ -3276,7 +3497,7 @@ void HvTxW::SetBand(QString s,int id)
     }
     //else
     //qDebug()<<"NO SET id"<<id<<s_band;
-    if (s_txt_mark[19] || s_txt_mark[22])
+    if (filterWorkedBefore || s_txt_mark[19] || s_txt_mark[22])
     {
         THvLogW->SetMarkTextAllRuleChanged(s_txt_mark,s_mode,s_band);
     }
@@ -3628,6 +3849,8 @@ void HvTxW::SaveSettings()
     out << "add_to_log_prop_all=" << THvLogW->GetPropSettings() << "\n";//2.75
     out << "mam_shf="<<QString("%1").arg(cb_msh->isChecked())<<"#"<<QString("%1").arg(cb_msf->isChecked())<<"\n";//2.76
     out << "flex_native_last_all=" << flex_panel->GetFlexLastAll() << "\n";//frequency#rxant#txant
+    out << "meteor_shower=" << meteorShower->currentData().toString() << "\n";
+    out << "meteor_height_km=" << meteorHeight->value() << "\n";
 
     //out << "auto_seq_all=" << AutoSeqLab->getautoseq_all() << "\n";
     //out << "lock_txrx_all=" << get_lock_txrx_all() << "\n";
@@ -3648,12 +3871,13 @@ bool HvTxW::isFindId(QString id,QString line,QString &res)
 }
 void HvTxW::ReadSettings()
 {
-    const int c_st_id = 15;//dopalva se tuk v kraia    
+    const int c_st_id = 17;
     const QString st_id[c_st_id]=
         {
             "his_call_tx","my_qrg_tx","tx_fi","mon_call1","mon_call2","def_radec","def_multi_answer",
             "cont_v1_txsn","cont_v2_txsn","def_cabrillo_log_set","def_use_adif_save",
-            "log_qsos_limit_gt9999_lt500001","add_to_log_prop_all","mam_shf","flex_native_last_all"
+            "log_qsos_limit_gt9999_lt500001","add_to_log_prop_all","mam_shf","flex_native_last_all",
+            "meteor_shower","meteor_height_km"
         };
     QString st_res[c_st_id];
     for (int i = 0; i < c_st_id; ++i) st_res[i]="";
@@ -3714,6 +3938,12 @@ void HvTxW::ReadSettings()
    		}
    	}
    	if (!st_res[14].isEmpty()) flex_panel->SetFlexLastAll(st_res[14].trimmed());//frequency#rxant#txant
+    const int showerIndex = meteorShower->findData(st_res[15].trimmed());
+    if (showerIndex >= 0) meteorShower->setCurrentIndex(showerIndex);
+    bool heightOk = false;
+    const int height = st_res[16].toInt(&heightOk);
+    if (heightOk && height >= meteorHeight->minimum() && height <= meteorHeight->maximum())
+        meteorHeight->setValue(height);
 }
 void HvTxW::SetTxTextsHiden(bool f)
 {
@@ -3890,6 +4120,9 @@ void HvTxW::SetDataTime(QDateTime dt)
     l_dey->setText(dt.toString("d ")+IntToMonth[slid][dt.toString("M").toInt()]+dt.toString(" yyyy"));
     s_log_data_now = dt.toString("yyyyMMdd");
     s_log_time_now = dt.toString("hh:mm");
+    const bool newMinute = pointingUtc.toMSecsSinceEpoch()/60000 != dt.toMSecsSinceEpoch()/60000;
+    pointingUtc = dt.toUTC();
+    if (newMinute) CalcDistance();
 }
 void HvTxW::GenTestTones()
 {
@@ -4320,6 +4553,7 @@ void HvTxW::Check(QString s_type)
 {	//qDebug()<<s_type;
     if (s_type == "call")
     {
+        RefreshDfMemoryContext();
         //if (le_his_call->getText().count()>1) //qDebug()<<"e="<<le_his_call->getText();
         if (THvQthLoc.isValidCallsign(le_his_call->getText()))
         {
@@ -4458,62 +4692,85 @@ void HvTxW::SetDistUnit(bool f_)
 }
 void HvTxW::CalcDistance()
 {
-    if (f_makros_ready)
+    const int showerIndex = meteorShower->currentIndex()-1;
+    meteorShower->setToolTip(tr("Meteor shower")+" — "+meteorShower->currentText());
+    meteorHeight->setEnabled(showerIndex >= 0);
+    meteorHeight->setToolTip(showerIndex >= 0 ? tr("Height of the reflecting trail above the Earth.")
+                                             : tr("Select a shower to set its trail height."));
+
+    const QChar degree(0xB0);
+    const QString unavailable = QStringLiteral("NA");
+    const auto setPointing = [&](const QString &hotOut,const QString &elOut,
+                                 const QString &hotBack,const QString &elBack,const QString &hint) {
+        l_haz->setText(hotOut);
+        l_el->setText(elOut);
+        reverseHotAzimuth->setText(hotBack);
+        reverseElevation->setText(elBack);
+        for (auto *label : {l_haz,l_el,reverseHotAzimuth,reverseElevation})
+            label->setToolTip(hint);
+    };
+
+    if (!f_makros_ready || block_loc || !THvQthLoc.isValidLocator(list_macros.at(1)))
     {
-        if (block_loc)
-        {
-            s_dist = "NA";
-            s_beam = "NA";
-            if (!f_km_mi)
-                l_dist->setText("NA km");
-            else
-                l_dist->setText("NA mi");
-
-            QString nondeg = (QString("NA")+QChar(0xB0));
-            l_beam->setText(nondeg);
-            l_el->setText(nondeg);
-            l_haz->setText("Hot : "+nondeg);
-        }
-        else
-        {
-            QString c_test_loc = THvQthLoc.CorrectLocator(LeHisLoc->getText());
-            QString c_my_loc = THvQthLoc.CorrectLocator(list_macros.at(1));
-
-            double dlong1 = THvQthLoc.getLon(c_my_loc);
-            double dlat1  = THvQthLoc.getLat(c_my_loc);
-            double dlong2 = THvQthLoc.getLon(c_test_loc);
-            double dlat2 = THvQthLoc.getLat(c_test_loc);
-
-            int dist_km = THvQthLoc.getDistanceKilometres(dlong1,dlat1,dlong2,dlat2);
-
-            if (!f_km_mi)
-            {
-                s_dist = QString("%1").arg(dist_km);
-                l_dist->setText(s_dist+" km");
-            }
-            else
-            {
-                s_dist = QString("%1").arg(THvQthLoc.getDistanceMilles(dlong1,dlat1,dlong2,dlat2));
-                l_dist->setText(s_dist+" mi");
-            }
-            int az = THvQthLoc.getBeam(dlong1,dlat1,dlong2,dlat2);
-            s_beam = QString("%1").arg(az);
-            l_beam->setText(s_beam+QChar(0xB0));
-
-            //  ("El:NA Deg");
-
-            QStringList t = s_log_time_now.split(":");
-            double utch=t.at(0).toInt()+t.at(1).toInt()/60.0;// + utc[5]/3600.0
-
-            QStringList elhot = THvQthLoc.getElAndHot(utch,dist_km,az,dlong1,dlat1,dlong2,dlat2);
-            l_el->setText(elhot.at(0)+QChar(0xB0));
-            l_haz->setText(elhot.at(1)+QChar(0xB0));
-            /*QString sout = elhot.at(1).mid(0,7)+elhot.at(1).mid(7,elhot.at(1).count()).rightJustified(3,' ')+", "
-                           +"Azimuth: "+QString("%1").arg(az).rightJustified(3,' ')
-                           +", Elevation: "+elhot.at(0).rightJustified(3,' ');
-            qDebug()<<sout;*/
-        }
+        s_dist = "NA";
+        s_beam = "NA";
+        l_dist->setText(f_km_mi ? "NA mi" : "NA km");
+        l_beam->setText(unavailable);
+        reverseAzimuth->setText(unavailable);
+        setPointing(unavailable,unavailable,unavailable,unavailable,
+                    tr("Enter both station locators to calculate pointing."));
+        return;
     }
+
+    const QString myGrid = THvQthLoc.CorrectLocator(list_macros.at(1));
+    const QString otherGrid = THvQthLoc.CorrectLocator(LeHisLoc->getText());
+    const double lon1 = THvQthLoc.getLon(myGrid);
+    const double lat1 = THvQthLoc.getLat(myGrid);
+    const double lon2 = THvQthLoc.getLon(otherGrid);
+    const double lat2 = THvQthLoc.getLat(otherGrid);
+
+    const int distKm = THvQthLoc.getDistanceKilometres(lon1,lat1,lon2,lat2);
+    s_dist = QString::number(f_km_mi ? THvQthLoc.getDistanceMilles(lon1,lat1,lon2,lat2) : distKm);
+    l_dist->setText(s_dist+(f_km_mi ? " mi" : " km"));
+    const int az = THvQthLoc.getBeam(lon1,lat1,lon2,lat2)%360;
+    const int reverseAz = THvQthLoc.getBeam(lon2,lat2,lon1,lat1)%360;
+    s_beam = QString::number(az);
+    l_beam->setText(s_beam+degree);
+    reverseAzimuth->setText(QString::number(reverseAz)+degree);
+
+    if (showerIndex < 0)
+    {
+        const QTime utc = pointingUtc.time();
+        const double utcHours = utc.hour()+utc.minute()/60.0;
+        const auto aim = THvQthLoc.getElAndHot(utcHours,distKm,az,reverseAz,lon1,lat1,lon2,lat2);
+        const QString branch = aim.hotA ? "A " : "B ";
+        const QString elevation = QString::number(aim.elevation)+degree;
+        setPointing(branch+QString::number(aim.localAzimuth)+degree,elevation,
+                    branch+QString::number(aim.remoteAzimuth)+degree,elevation,
+                    tr("Estimated pointing for sporadic meteors."));
+        return;
+    }
+
+    // HvQthLoc returns west-positive longitudes.
+    const int height = meteorHeight->value();
+    const auto aim = MeteorScatter::calculate(lat1,-lon1,lat2,-lon2,pointingUtc,
+                                               MeteorScatter::showers[showerIndex],height);
+    if (aim.status == MeteorScatter::Status::Found)
+    {
+        setPointing(QString::number(qRound(aim.fromLocal.azimuth)%360)+degree,
+                    QString::number(aim.fromLocal.elevation,'f',1)+degree,
+                    QString::number(qRound(aim.fromRemote.azimuth)%360)+degree,
+                    QString::number(aim.fromRemote.elevation,'f',1)+degree,
+                    tr("Both directions aim at the same reflection point at %1 km. Updated every minute (UTC).").arg(height));
+        return;
+    }
+
+    QString reason = tr("No compatible reflection above both horizons at this time.");
+    if (aim.status == MeteorScatter::Status::OutsideSeason)
+        reason = tr("The selected shower is outside its usual activity dates.");
+    else if (aim.status == MeteorScatter::Status::NoSharedHorizon)
+        reason = tr("A trail at %1 km cannot be above both stations' horizons.").arg(height);
+    setPointing(unavailable,unavailable,unavailable,unavailable,reason);
 }
 void HvTxW::SetDecodeInProgresPskRep(bool f)
 {
@@ -5040,6 +5297,7 @@ void HvTxW::CountTx73_p(bool svlog)
 void HvTxW::SetTxRxCountAutoSeq(bool f)
 {
     f_tx_rx = f;
+    RefreshDfControls();
     if ((s_mode==11 || s_mode==13 || s_mode==18 || allq65) && f_multi_answer_mod) MultiAnswerMod->SetTxRxMsg(f);//eventual ft4
 
     TRadioAndNetW->SetTx(f);

@@ -55,6 +55,7 @@ HEADERS = src/main_ms.h \
  src/HvTxW/config_rpt_all.h \
  src/HvTxW/hvtxw.h \
  src/HvTxW/hvqthloc.h \
+ src/HvTxW/hvmeteorscatter.h \
  src/HvTxW/hvmsdb.h \
  src/HvTxW/hvinle.h \
  src/HvTxW/hvspinbox.h \
@@ -65,6 +66,8 @@ HEADERS = src/main_ms.h \
  src/HvDecodeList/hvtooltip.h \
  src/HvDecodeList/hvcty.h \
  src/HvDecodeList/hvfilterdialog.h \
+ src/hvtimesync.h \
+ src/HvDecodeList/decodefilters.h \
  src/HvDecodeList/decodelist.h \
  src/HvDecoderMs/decoderms.h \
  src/HvDecoderMs/decoderpom.h \
@@ -157,6 +160,7 @@ SOURCES = src/main.cpp \
  src/HvTxW/HvRadioNetW/bcnlistw.cpp \
  src/HvTxW/hvtxw.cpp \
  src/HvTxW/hvqthloc.cpp \
+ src/HvTxW/hvmeteorscatter.cpp \
  src/HvTxW/hvmsdb.cpp \
  src/HvTxW/hvinle.cpp \
  src/HvTxW/hvspinbox.cpp \
@@ -167,6 +171,7 @@ SOURCES = src/main.cpp \
  src/HvDecodeList/hvtooltip.cpp \
  src/HvDecodeList/hvcty.cpp \
  src/HvDecodeList/hvfilterdialog.cpp \
+ src/hvtimesync.cpp \
  src/HvDecodeList/decodelist.cpp \
  src/HvDecoderMs/decoderms.cpp \
  src/HvDecoderMs/decoderpom.cpp \

@@ -2283,7 +2283,6 @@ void DecoderMs::SetDecodetTextFtQ65(QStringList list)//2.66
         emit EmitDecodetTextRxFreq(list,true,true);//1.60= true no emit other infos from decode list2 s_fopen
         forme = true;
     }
-    if (allq65) forme = true;
     emit EmitDecodetText(list,s_fopen,forme); //qDebug()<<message<<f1;
 }
 void DecoderMs::CreateStartTimerthr()

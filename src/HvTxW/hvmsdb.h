@@ -20,7 +20,9 @@ public:
     virtual ~MsDb();
     
     QString CheckBD(QString str);
-    void SetToDbNew(QStringList list);
+    bool SetToDbNew(QStringList list);
+    bool GetDf(const QString &call,const QString &band,const QString &mode,int &offset) const;
+    bool SaveDf(const QString &call,const QString &band,const QString &mode,int offset);
     void SetNewDb(QString);
     void Refr65DeepSearchDb();//1.49 deep search 65
     
@@ -39,7 +41,9 @@ private:
     void ReadDb(QString path_and_file, bool f_save);
     void Insert_full_model(QStringList list);
     QString sr_path;
-    void SaveDb();
+    bool SaveDb();
+    int FindRow(const QString &call) const;
+    bool SaveRow(int row,const QStringList &values);
 
 
 protected:

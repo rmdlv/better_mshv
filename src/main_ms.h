@@ -47,6 +47,8 @@ typedef void (WINAPI *PGNSI)(LPSYSTEM_INFO);
 void _ReadSSAndSet_();
 
 #include "config_str_sk.h" 
+class HvTimeSync;
+
 class Main_Ms : public QWidget
 {
     Q_OBJECT
@@ -101,15 +103,10 @@ private slots:
 #if defined _WIN32_
     void WMixRec();
     void WMixPlay();
-    void SyncTime();
     void End_Cmd(int);
 #endif
     void SetRxAllTxt(QString);
-    void OnlineTimeCheck();
     void BandChanged(bool);
-    //void End_Cmd_SyncTime(int);
-    //void SyncTimeClose(int);
-    //void BSyncTimeClose();
     void SetDecodeBusy(bool,int dec_state);//dec_state no=0 dec=1 rtddec=2
     void SetPeriodTime(float);
     void CbSetStartStopRtd(bool);
@@ -144,10 +141,18 @@ private slots:
     void ModBtSwClicked(int);
     void BandBtSwClicked(int);
     void SetMshf(uint8_t);//2.76
-    void SetOffsetDt(int);//2.76.5
     
 private:
-	int s_offset_dt;//2.76.5
+    qint64 s_offset_dt = 0;
+    qint64 pendingClockOffset = 0;
+    bool clockOffsetPending = false;
+    HvTimeSync *timeSync;
+    void ApplyClockOffset();
+    DecodeList *selectedDfList = nullptr;
+    QAction *followMskFrequency;
+    void RefreshDfButton();
+    void ApplyDecodeFrequency(const DecodedDf &frequency);
+    bool CanApplyDecodeFrequency(const DecodedDf &frequency);
     QString InstName;
 	QString _stcq_;
 	void SkUpDownBandChanged(bool);
@@ -168,7 +173,6 @@ private:
     HvFontDialog *FontDialog;
     CpuWudget *TCpuWudget;
     void SetFilePlay();
-    //QDialog *SyncTimeDialog;
     //int band_count;
     QMenu *Band_m;
     QList<QAction*> ListBands;
@@ -178,7 +182,7 @@ private:
     void StartRx();
     void SetRigTxRx(bool);
 
-    HvTxW *THvTxW;
+    HvTxW *THvTxW = nullptr;
     QString App_Path;
     QString s_contest_name;
     QString s_trmN;
@@ -415,7 +419,7 @@ protected:
     void dropEvent(QDropEvent *event);
     bool SupportedDrags(QString data);
     bool f_decoder_busy;
-    bool f_tx_busy;
+    bool f_tx_busy = false;
     bool f_de_active;
     void ModeMenuStatRefresh(bool);
     void dragMoveEvent(QDragMoveEvent *event);

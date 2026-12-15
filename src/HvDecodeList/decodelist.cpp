@@ -3,6 +3,7 @@
  * May be used under the terms of the GNU General Public License (GPL)
  */
 #include "decodelist.h"
+#include <QRegularExpression>
 #include "../config.h"
 #include "../config_str_all.h"
 //#include <QtGui>
@@ -115,32 +116,6 @@ DecodeList::DecodeList(int ident,bool f,QWidget *parent)
     f_otp_show_msg = false;
     is_filters_active = false;
     f_bgcolor_clr_lst = true;//2.43
-    show_filter_list = false;
-    list_filter.clear();
-    hide_filter_list = false;
-    f_hide_c[0]=false;
-    f_hide_c[1]=false;
-    f_hide_c[2]=false;
-    f_hide_c[3]=false;
-    f_hide_c[4]=false;
-    f_hide_c[5]=false;
-    f_hide_c[6]=false;
-    f_hide_c[7]=false;//usefudpdectxt
-    f_hide_c[8]=false;//b4qso
-    f_hide_c[9]=false;//filtered_answer
-    show_customf_list = false;
-    list_customf.clear();
-    show_cufspec_list = false;
-    list_cufspec.clear();
-    show_cufend_list = false;
-    list_cufend.clear();
-    show_cnyf_list = false;
-    list_cnyf.clear();
-    show_pfxf_list = false;
-    list_pfxf.clear();
-    hide_cnyf_list = false;
-    list_hidcnyf.clear();
-    list_b4qso.clear();
     //f_show_timec = true;
     s_show_timec = true;
     //f_show_distc = false;
@@ -150,7 +125,6 @@ DecodeList::DecodeList(int ident,bool f,QWidget *parent)
     s_show_counc = false;
     f_km_mi = false;//km
     s_my_loc = "";
-    is_only_cqrr73_active = false;
     l_hiscals.clear();
 
     count_dec = 0;
@@ -314,7 +288,7 @@ QStringList DecodeList::GetCountries()
 }*/
 void DecodeList::SetHeaderDoubleClicked()//2.44
 {
-    if (s_mode==11 || s_mode==13 || s_mode==18) emit EmitHeaderDoubleClicked();
+    emit EmitHeaderDoubleClicked();
 }
 void DecodeList::SaveAndCorrSectionSize()
 {
@@ -552,11 +526,18 @@ void DecodeList::ItemSelectedText(QString str,int in_column,int in_row)
             //2.02 need first for Queued
             emit ListSelectedTextAll(model.item(in_row, 4)->text(),str,model.item(in_row, 0)->text(),
                                      model.item(in_row, 1)->text(),model.item(in_row, 9)->text());//2.73 Dist Country
-            double his_freq = (double)model.item(in_row, 9)->text().toInt();//2.73 Dist Country
-            emit EmitFreqDecListClick(his_freq);
+            emit EmitFreqDecListClick(model.item(in_row,9)->text().toInt());
             emit ListSelectedRpt(model.item(in_row, 1)->text());
         }
         //qDebug()<<"Time="<<ttt.elapsed();
+    }
+
+    if (in_column == msg_column)
+    {
+        const QModelIndex index = model.index(in_row,0);
+        const auto frequency = FrequencyAt(index);
+        if (frequency.dial > 0)
+            emit EmitReplyFrequency(frequency,FindHisCall(model.item(in_row,msg_column)->text().simplified()));
     }
 
     if (s_mode == 0  && in_column==3)// msk144
@@ -616,47 +597,25 @@ void DecodeList::SetTimeElapsed(float ts)
         model.setHeaderData(msg_column,Qt::Horizontal,tr("Message")+" "+QString("%1").arg(count_dec)+" / "+QString("%1").arg(ts,0,'f',1)+"s");
 }
 //#include <QToolTip>
-void DecodeList::RefreshFiltHeadColor(bool f1,bool f2,bool f3,bool f4,bool f5,bool f6,bool f7,bool f8,bool f9)
+void DecodeList::RefreshFiltHeadColor()
 {
-    if ((s_mode==11 || s_mode==13 || s_mode==18) && (f1 || f2 || f3 || f4 || f5 || f6 || f7 || f8 || f9))//ft8 ft4
+    is_filters_active = filters.active();
+    if (is_filters_active)
     {
-        is_filters_active = true;
         if (dsty) header()->setStyleSheet("QHeaderView::section{background-color:rgb(155,90,90);}");
         else header()->setStyleSheet("QHeaderView::section{background-color:rgb(255,190,190);}");
-        if (model.rowCount()<1) //2.45
-        {
-            f_bgcolor_clr_lst = false;// exception for I wanna, I no wanna filter, for Idiots
-            emit EmitLstNexColor(true);
-        }
-        else if (!is_filter_dec) //2.45 && model.rowCount()>0
-        {
-            if (f_row_color) emit EmitLstNexColor(true);
-            else emit EmitLstNexColor(false);
-        }
-        if (f1 && !f2 && !f3 && !f4 && !f5 && !f6 && !f7 && !f8 && !f9) is_only_cqrr73_active = true;
-        else is_only_cqrr73_active = false;
-        /*QPoint post = mapToGlobal(QPoint(0,0));
-        post+=QPoint(width()/2,-10);
-        QToolTip::showText(post,"Decode List Filter Active",this,rect(),1500);*/
     }
     else
-    {
-        is_filters_active = false;
         header()->setStyleSheet("QHeaderView::section{background-color:palette(Button);}");
-        if (s_mode==11 || s_mode==13 || s_mode==18) //2.45
-        {
-            if (model.rowCount()<1) emit EmitLstNexColor(false);
-            else if (!is_filter_dec)
-            {
-                if (f_row_color) emit EmitLstNexColor(false);
-                else emit EmitLstNexColor(true);
-            }
-        }
-        is_only_cqrr73_active = false;
-        /*QPoint post = mapToGlobal(QPoint(0,0));
-        post+=QPoint(width()/2,-10);
-        QToolTip::showText(post,"Decode List Filter Not Active",this,rect(),1500);*/
-    }//qDebug()<<"List"<<s_list_ident<<"-> is_filters_active="<<is_filters_active<<"OnlyCQ="<<is_only_cqrr73_active;
+
+    if (s_list_ident != 1) return;
+    if (model.rowCount() == 0)
+    {
+        if (is_filters_active) f_bgcolor_clr_lst = false;
+        emit EmitLstNexColor(is_filters_active);
+    }
+    else if (!is_filter_dec)
+        emit EmitLstNexColor(is_filters_active == f_row_color);
 }
 void DecodeList::CorrListSize()
 {
@@ -980,12 +939,8 @@ void DecodeList::SetMode(int mode,bool flag_two,bool f0,bool f1,bool f2,bool f3)
     else setMinimumWidth(100);//setMinimumSize(100,127);
     SaveAndCorrSectionSize(); //qDebug()<<"uniformRowHeights="<<uniformRowHeights();
 
-    if (s_list_ident==1)
-    {
-        RefreshFastDcml();
-        RefreshFiltHeadColor(show_filter_list,hide_filter_list,show_customf_list,show_cufspec_list,
-                             show_cufend_list,show_cnyf_list,show_pfxf_list,hide_cnyf_list,f_hide_c[8]);
-    }
+    if (s_list_ident==1) RefreshFastDcml();
+    RefreshFiltHeadColor();
 }
 void DecodeList::SetActivityId(QString myloc)
 {
@@ -1213,49 +1168,10 @@ void DecodeList::SetNewDecClrMsgListFlag(bool f)
         }
     } //qDebug()<<"f_new_dec_clr_msg_lis="<<f_new_dec_clr_msg_list;
 }
-void DecodeList::SetFilterParms(QStringList l,QStringList &lc,bool &f)
+void DecodeList::SetFilter(const DecodeFilters &rules)
 {
-    if (l.isEmpty())
-    {
-        f = false;
-        lc.clear();
-    }
-    else
-    {
-        lc = l;
-        f = true;
-    }
-}
-void DecodeList::SetFilter(QStringList lc,bool *fh,QStringList lc0,QStringList lc1,QStringList lc2,
-                           QStringList lc3,QStringList lc4,QStringList lc5)
-{
-    //if (s_list_ident!=1) return; //2.66 no needed for the moment
-    f_hide_c[0]=fh[0];
-    f_hide_c[1]=fh[1];
-    f_hide_c[2]=fh[2];
-    f_hide_c[3]=fh[3];
-    f_hide_c[4]=fh[4];
-    f_hide_c[5]=fh[5];
-    f_hide_c[6]=fh[6];
-    f_hide_c[7]=fh[7];//usefudpdectxt
-    f_hide_c[8]=fh[8];//b4qso
-    f_hide_c[9]=fh[9];//filtered_answer
-    if (f_hide_c[0] || f_hide_c[1] || f_hide_c[2] || f_hide_c[3] || f_hide_c[4] || f_hide_c[5] || f_hide_c[6]) hide_filter_list = true;
-    else hide_filter_list =false;
-
-    SetFilterParms(lc, list_filter, show_filter_list);
-    SetFilterParms(lc0,list_customf,show_customf_list);
-    SetFilterParms(lc1,list_cufspec,show_cufspec_list);
-    SetFilterParms(lc2,list_cufend, show_cufend_list);
-    SetFilterParms(lc3,list_cnyf,   show_cnyf_list);
-    SetFilterParms(lc4,list_pfxf,   show_pfxf_list);
-    SetFilterParms(lc5,list_hidcnyf,hide_cnyf_list);
-
-    RefreshFiltHeadColor(show_filter_list,hide_filter_list,show_customf_list,show_cufspec_list,
-                         show_cufend_list,show_cnyf_list,show_pfxf_list,hide_cnyf_list,f_hide_c[8]);
-    /*qDebug()<<is_filters_active<<"F="<<f_hide_c[0]<<f_hide_c[1]<<f_hide_c[2]<<f_hide_c[3]<<f_hide_c[4]<<f_hide_c[5]<<
-    f_hide_c[6]<<list_filter<<list_cnyf<<list_pfxf<<list_cufend<<list_customf<<list_cufspec<<f_hide_c[7];*/
-    //qDebug()<<"f_hide_c[9]"<<f_hide_c[9];
+    filters = rules;
+    RefreshFiltHeadColor();
 }
 bool DecodeList::AllisDigitOrAllisLetter(QString s)
 {
@@ -1348,85 +1264,128 @@ QString DecodeList::FindHisCall(QString c)
     } //qDebug()<<"out="<<res.leftJustified(13,' ')<<" in="<<tstr; 
     return res;
 }
-bool DecodeList::ShowDecode(QString s)// show CQ,73,RR73
+namespace
 {
-    if (s.isEmpty()) return false;
-    bool res = false;
+constexpr int decodedDialRole = Qt::UserRole+31;
+constexpr int decodedDfRole = Qt::UserRole+32;
 
-    int sc = s.count();
-    for (int i = 0; i<list_filter.count(); ++i)
-    {
-        QString flt = list_filter.at(i);
-        int cf = flt.count();
-        if (sc<cf) continue;//exception msg small then filter
-        int ss = 0;
-        if (flt.at(0)==' ') ss = sc - cf; //qDebug()<<sc<<cf<<"fff="<<ss<<ss+cf;
-        if (s.mid(ss,cf)==flt)
-        {
-            res = true;
-            break;
-        }
-    }
-    return res;
-}
-bool DecodeList::ShowCDecode(QString call)// /P,/QRP
+bool matchesText(const QString &message,QString pattern)
 {
-    if (call.isEmpty()) return false;
-    bool res = false;
-    for (int i = 0; i<list_customf.count(); ++i)
-    {
-        if (call.contains(list_customf.at(i)))
-        {
-            res = true;
-            break;
-        }
-    }
-    return res;
+    const bool start = pattern.startsWith('^');
+    const bool end = pattern.endsWith('$');
+    if (start) pattern.remove(0,1);
+    if (end && !pattern.isEmpty()) pattern.chop(1);
+    pattern = pattern.trimmed().toUpper();
+    if (pattern.isEmpty()) return false;
+    if (start && end) return message == pattern;
+    if (start) return message == pattern || message.startsWith(pattern+' ');
+    if (end) return message == pattern || message.endsWith(' '+pattern);
+    return message.contains(pattern);
 }
-bool DecodeList::ShowCENDDecode(QString s)// KN,FN
+
+bool matchesCall(const QStringList &calls,const QString &pattern)
 {
-    if (s.isEmpty()) return false;
-    QString end = s;
-    int ili = s.lastIndexOf(" ")+1;
-    if (ili>0) end = s.mid(ili,s.count()-ili);
-    bool res = false;
-    for (int i = 0; i<list_cufend.count(); ++i)
-    {
-        if (end.contains(list_cufend.at(i)))
-        {
-            res = true;
-            break;
-        }
-    }
-    return res;
+    const QString target = pattern.toUpper();
+    if (calls.contains(target)) return true;
+    if (target.contains('/')) return false;
+    for (const auto &call : calls)
+        if (call.contains('/') && call.split('/').contains(target)) return true;
+    return false;
 }
-bool DecodeList::ShowCSDecode(QString call)
-{
-    if (call.isEmpty()) return false;
-    bool res = false;
-    for (int i = 0; i<list_cufspec.count(); ++i)
-    {
-        if (call==list_cufspec.at(i))
-        {
-            res = true;
-            break;
-        }
-    }
-    return res;
 }
-bool DecodeList::HideB4Qso(QString call)
+
+bool DecodeList::PassFilters(const QString &message,bool forme,bool &reply,QString &call)
 {
-    if (call.isEmpty()) return true;
-    bool res = true;
-    for (int i = 0; i<list_b4qso.count(); ++i)
+    const QString text = message.toUpper().simplified();
+    static const QRegularExpression separator("[^A-Z0-9/]+");
+    const QStringList words = text.split(separator,Qt::SkipEmptyParts);
+    call = FindHisCall(text);
+    QString prefix,country,continent;
+    const auto &geo = filters.rules;
+    if (!call.isEmpty() && (!geo[DecodeFilters::Prefix].allow.isEmpty() || !geo[DecodeFilters::Prefix].block.isEmpty() ||
+                          !geo[DecodeFilters::Country].allow.isEmpty() || !geo[DecodeFilters::Country].block.isEmpty() ||
+                          !geo[DecodeFilters::Continent].allow.isEmpty() || !geo[DecodeFilters::Continent].block.isEmpty()))
+        THvCty->FilndDbPfx(call,prefix,country,continent);
+    const QString grid = text.section(' ',-1);
+    const bool validGrid = grid!="RR73" && THvQthLoc.isValidLocator(grid);
+    const bool worked = !call.isEmpty() && workedCalls.contains(call);
+    if (filters.blockWorked && worked)
     {
-        if (call==list_b4qso.at(i))
-        {
-            res = false;
-            break;
-        }
+        reply = false;
+        return false;
     }
-    return res;
+    const auto matches = [&](int criterion,const QStringList &patterns) {
+        for (const auto &pattern : patterns)
+        {
+            switch (criterion)
+            {
+            case DecodeFilters::Message:
+                if (matchesText(text,pattern)) return true;
+                break;
+            case DecodeFilters::Callsign:
+                if (matchesCall(words,pattern)) return true;
+                break;
+            case DecodeFilters::CallFragment:
+                if (call.contains(pattern,Qt::CaseInsensitive)) return true;
+                break;
+            case DecodeFilters::Prefix:
+                if (prefix.startsWith(pattern,Qt::CaseInsensitive) || call.startsWith(pattern,Qt::CaseInsensitive)) return true;
+                break;
+            case DecodeFilters::Locator:
+                if (validGrid && grid.contains(pattern,Qt::CaseInsensitive)) return true;
+                break;
+            case DecodeFilters::Country:
+                if (country.compare(pattern,Qt::CaseInsensitive) == 0) return true;
+                break;
+            case DecodeFilters::Continent:
+                if (continent.compare(pattern,Qt::CaseInsensitive) == 0) return true;
+                break;
+            }
+        }
+        return false;
+    };
+
+    bool hasAllow = filters.allowWorked;
+    bool allowed = filters.allowWorked && worked;
+    for (int i = 0; i < DecodeFilters::Count; ++i)
+    {
+        const auto &rule = filters.rules[i];
+        if (matches(i,rule.block))
+        {
+            reply = false;
+            return false;
+        }
+        hasAllow = hasAllow || !rule.allow.isEmpty();
+        allowed = allowed || matches(i,rule.allow);
+    }
+    const bool keepOnRx = (s_mode==11 || s_mode==13 || s_mode==18 || allq65) && forme;
+    const bool forMe = !localCall.isEmpty() && matchesCall(words,localCall);
+    const bool passesAllow = !hasAllow || allowed;
+    reply = passesAllow || !filters.filterAutoReplies || isFromHiscals(text);
+    return passesAllow || (filters.protectRx && (forMe || keepOnRx || s_list_ident == 2));
+}
+
+bool DecodeList::IsReceivedRow(const QStringList &row) const
+{
+    if (row.size() <= msg_column || row.at(0).isEmpty()) return false;
+    const int marker = msg_column == 4 ? 1 : (s_mode == 12 ? 4 : (s_mode < 4 ? 3 : 2));
+    return isNotTxnQsyCq(row.at(marker));
+}
+
+DecodedDf DecodeList::RowFrequency(const QStringList &row) const
+{
+    if (s_mode != 0) return {};
+    bool hasOffset = false;
+    const int offset = row.value(5).toInt(&hasOffset);
+    return {dialFrequency,offset,hasOffset && offset >= -10000 && offset <= 10000};
+}
+
+DecodedDf DecodeList::FrequencyAt(const QModelIndex &index) const
+{
+    if (s_mode != 0 || !index.isValid()) return {};
+    const QModelIndex first = index.sibling(index.row(),0);
+    const QVariant offset = first.data(decodedDfRole);
+    return {first.data(decodedDialRole).toLongLong(),offset.toInt(),offset.isValid()};
 }
 QString DecodeList::FindCountry(QString sid,QString txt,QString call)
 {
@@ -1458,7 +1417,7 @@ QString DecodeList::CalcDistance(QString sid,QString txt)
     else res = QString("%1").arg(THvQthLoc.getDistanceMilles(dlong1,dlat1,dlong2,dlat2));
     return res;
 }
-bool DecodeList::isNotTxnQsyCq(QString s)
+bool DecodeList::isNotTxnQsyCq(QString s) const
 {
     if (!s.startsWith("TX") && s!="QSY" && s!="CQ") return true;
     else return false;
@@ -1509,64 +1468,11 @@ void DecodeList::InsertItem_hv(QStringList list,bool ffopen,bool forme)
     if (g_block_list_exp) return;
     if (!list.isEmpty())
     {
-        bool f_show = true;
         bool freply = true;
-        bool f_sho0 = true;
-        QString call = "";
-        if (is_filters_active && f_hide_c[9] && !is_only_cqrr73_active) freply = isFromHiscals(list.at(4));
-        if ((is_filters_active && !forme) || (is_filters_active && !freply))//no needed ->(s_mode == 11 || s_mode == 13|| s_mode==18)
-        {
-            //QString call = "";
-            bool f_b4qso = false;
-            if (f_hide_c[8] && !list_b4qso.isEmpty()) f_b4qso = true; //qDebug()<<"f_b4qso="<<f_b4qso;//2.69
-            if (hide_filter_list || show_customf_list || show_cufspec_list || show_cnyf_list ||
-                    show_pfxf_list || hide_cnyf_list || f_b4qso) call = FindHisCall(list.at(4));
-
-            QString pfx,coy,cot;
-            bool ispfx  = false;
-            if (hide_filter_list || show_cnyf_list || show_pfxf_list || hide_cnyf_list) ispfx = THvCty->FilndDbPfx(call,pfx,coy,cot);
-
-            /*if (count_dec==0) qDebug()<<"------------------------------------------------------------------";
-            qDebug()<<"Call="<<call.leftJustified(13,' ')<<" StdPfx="<<pfx.leftJustified(5,' ')<<" in="<<list.at(4);*/
-
-            bool pshow = false;
-            if (show_customf_list)// /P,/QRP
-            {
-                pshow = ShowCDecode(call);
-                f_sho0 = pshow;
-            }
-            if (show_cufend_list && !pshow)// KN,FN
-            {
-                pshow = ShowCENDDecode(list.at(4));
-                f_sho0 = pshow;
-            }
-            if (show_cufspec_list && !pshow)// LZ2HV,SP9HWY
-            {
-                pshow = ShowCSDecode(call);
-                f_sho0 = pshow;
-            }
-            if (show_cnyf_list && !pshow) // Country pfx
-            {
-                pshow =  THvCty->ShowCNYDecode(call,list_cnyf,ispfx,coy);
-                f_sho0 = pshow;
-            }
-            if (show_pfxf_list && !pshow) // custom pfx
-            {
-                pshow =  THvCty->ShowPFXDecode(call,list_pfxf,ispfx,pfx);
-                f_sho0 = pshow;
-            }
-            if (!pshow)
-            {
-                if (show_filter_list) f_sho0 = ShowDecode(list.at(4));//show CQ,73,RR73
-                if (hide_filter_list && f_sho0) f_sho0 = THvCty->HideContinent(call,f_hide_c,ispfx,cot);//Hide Continent
-                if (hide_cnyf_list && f_sho0) f_sho0 = THvCty->HideCountry(call,list_hidcnyf,coy);//Hide Country //ispfx,
-                if (f_b4qso && f_sho0) f_sho0 = HideB4Qso(call);//Hide B4QSO
-            }
-        }
-        if (is_filters_active && !freply) freply = f_sho0;
-        //if (is_filters_active && !forme ) freply = false;
-        if (is_filters_active && !forme ) f_show = f_sho0;
-        //if (s_list_ident==1/* && f_show!=freply*/) qDebug()<<"f_show="<<f_show<<"freply="<<freply<<list.at(4);
+        QString call;
+        const bool received = IsReceivedRow(list);
+        bool f_show = !is_filters_active || !received || PassFilters(list.at(msg_column),forme,freply,call);
+        const auto frequency = received ? RowFrequency(list) : DecodedDf{};
 
         //error counting with filter f_show &&
         if (s_fast_dec_clr_msg_list && last_pt_dec_clr_msg_list!=list.at(0))//2.07 exception for future && new_pt
@@ -1639,6 +1545,11 @@ void DecodeList::InsertItem_hv(QStringList list,bool ffopen,bool forme)
             {
                 QStandardItem *item = new QStandardItem(txtin);
                 item->setEditable(false);// no double click all and down allow only for call and rpt
+                if (k == 0 && frequency.dial > 0)
+                {
+                    item->setData(frequency.dial,decodedDialRole);
+                    if (frequency.hasOffset) item->setData(frequency.offset,decodedDfRole);
+                }
                 if (s_mode==6)//JT6M
                 {
                     if (k==5)
@@ -1771,7 +1682,7 @@ void DecodeList::InsertItem_hv(QStringList list,bool ffopen,bool forme)
             if (s_list_ident == 1)//only from 1 list
             {
                 bool emitudpdectxt = true;//2.76sf id_voms -> 0=normal msg, 1=$VERIFY$, 2=C0ALL.123456, 3=verified
-                if (f_hide_c[7] && !f_show) emitudpdectxt = false;//qDebug()<<"EmitUdpDecTxt="<<emitudpdectxt;
+                if (is_filters_active && filters.filterUdp && !f_show) emitudpdectxt = false;//qDebug()<<"EmitUdpDecTxt="<<emitudpdectxt;
                 if (id_vomsg>0   && !f_show) emitudpdectxt = false;//2.76sf to DecText
                 emit EmitRxStationInfo(list,0,emitudpdectxt,id_vomsg);//0->to psk reporter 1->to dx cluster, bool usefudpdectxt
                 if (f_show && freply && id_vomsg==0) emit EmitRxTextForAutoSeq(list);//this signal for  2 list no conected  
@@ -1780,7 +1691,7 @@ void DecodeList::InsertItem_hv(QStringList list,bool ffopen,bool forme)
         /*else if (s_list_ident == 1 && id_voms>0)//2.76.1 For the future from file open
         {
             bool emitudpdectxt = true;//2.76sf id_voms -> 0=normal msg, 1=$VERIFY$, 2=C0ALL.123456, 3=verified
-            if (f_hide_c[7] && !f_show) emitudpdectxt = false;//qDebug()<<"EmitUdpDecTxt="<<emitudpdectxt;
+            if (is_filters_active && filters.filterUdp && !f_show) emitudpdectxt = false;//qDebug()<<"EmitUdpDecTxt="<<emitudpdectxt;
             if (id_voms>0   && !f_show) emitudpdectxt = false;//2.76sf to DecText
             emit EmitRxStationInfo(list,100,emitudpdectxt,id_voms);//0->to psk reporter 1->to dx cluster, bool usefudpdectxt        	
        	}*/
@@ -1821,15 +1732,9 @@ void DecodeList::SetDListMarkText(QStringList l,int r12,int ih,int j,int k,int i
         s_mark_loc_pos = k;
         s_mark_myc_pos = im;
 
-        list_b4qso.clear();
-        int end = k;
-        if (end > im) end = im;
-        for (int i = j; i < end; ++i) list_b4qso.append(l.at(i));
-
         viewport()->update();
         //qDebug()<<l;
         //qDebug()<<s_mark_b4q_pos<<s_mark_loc_pos<<s_mark_myc_pos;
-        //qDebug()<<list_b4qso<<list_b4qso.isEmpty();
         //qDebug()<<"--------------------------------";
     }
 }

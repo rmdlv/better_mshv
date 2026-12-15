@@ -1,0 +1,14 @@
+/build/
+/debug/
+/release/
+/bin/*.exe
+/bin/*.dll
+/bin/platforms/
+/bin/imageformats/
+/bin/settings/ntp.ini
+/bin/settings/*.lock
+/Makefile
+/Makefile.*
+/.qmake.stash
+/.qmake.cache
+*.pro.user*
