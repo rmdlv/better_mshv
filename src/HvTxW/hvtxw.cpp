@@ -1052,9 +1052,17 @@ HvTxW::HvTxW(QString inst,QString path,int lid,bool f,int x,int y,QWidget * pare
     meteorControls->addWidget(new QLabel(tr("Height")));
     meteorControls->addWidget(meteorHeight);
     meteorControls->addWidget(meteorForecast);
-    meteorControls->addStretch();
     meteorControls->addWidget(l_dst);
     meteorControls->addWidget(l_dist);
+
+    auto *stationControls = new QWidget();
+    stationControls->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Preferred);
+    auto *stationLayout = new QVBoxLayout(stationControls);
+    stationLayout->setContentsMargins(0,0,0,0);
+    stationLayout->setSpacing(V_dt->spacing());
+    stationLayout->addWidget(dfMemoryPanel);
+    stationLayout->addLayout(pointing);
+    stationLayout->addLayout(meteorControls);
 
     le_mon_call1 = new HvInLe("call_mon_1", tr("R1")+":",dsty);
     //le_his_call->setFixedWidthLine(120);//95
@@ -1130,9 +1138,7 @@ HvTxW::HvTxW(QString inst,QString path,int lid,bool f,int x,int y,QWidget * pare
 
     V_dt->addLayout(H_locdb);
     V_dt->setAlignment(LeHisLoc,Qt::AlignCenter);
-    V_dt->addWidget(dfMemoryPanel);
-    V_dt->addLayout(pointing);
-    V_dt->addLayout(meteorControls);
+    V_dt->addWidget(stationControls,0,Qt::AlignHCenter);
 
     V_dt->addLayout(H_mon_calls);
     V_dt->setAlignment(H_mon_calls,Qt::AlignCenter);
