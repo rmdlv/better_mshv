@@ -6,10 +6,13 @@
 #define _FREQTOBAND_H_
 #include "hvtxw.h"
 #include "hvmeteorscatter.h"
+#include "hvmeteorplanner.h"
 #include "../config_str_color.h"
 #include "config_rpt_all.h"
+#include <QAbstractItemView>
 #include <QComboBox>
 #include <QSpinBox>
+#include <QStyle>
 #include <QIntValidator>
 #include <QLocale>
 #include <QMenu>
@@ -922,8 +925,12 @@ HvTxW::HvTxW(QString inst,QString path,int lid,bool f,int x,int y,QWidget * pare
     meteorShower->setAccessibleName(tr("Meteor shower"));
     meteorShower->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     meteorShower->addItem(tr("Sporadic"),QStringLiteral("sporadic"));
+    meteorShower->addItem(tr("Automatic shower"),QStringLiteral("auto"));
     for (const auto &shower : MeteorScatter::showers)
         meteorShower->addItem(tr(shower.name),QString::fromLatin1(shower.code));
+    meteorShower->setMaxVisibleItems(meteorShower->count());
+    meteorShower->view()->setMinimumWidth(meteorShower->sizeHint().width()+
+                                        style()->pixelMetric(QStyle::PM_ScrollBarExtent));
 
     meteorHeight = new QSpinBox(this);
     meteorHeight->setObjectName("meteorTrailHeight");
@@ -932,6 +939,10 @@ HvTxW::HvTxW(QString inst,QString path,int lid,bool f,int x,int y,QWidget * pare
     meteorHeight->setValue(MeteorScatter::defaultHeightKm);
     meteorHeight->setSuffix(tr(" km"));
     meteorHeight->setKeyboardTracking(false);
+    meteorForecast = new QPushButton(tr("Forecast"),this);
+    meteorForecast->setObjectName(QStringLiteral("openMeteorPlanner"));
+    meteorForecast->setFixedHeight(21);
+    connect(meteorForecast,&QPushButton::clicked,this,&HvTxW::ShowMeteorPlanner);
     pointingUtc = QDateTime::currentDateTimeUtc();
     l_loc_from_db =  new QLabel("DB: NA");
 
@@ -1040,6 +1051,7 @@ HvTxW::HvTxW(QString inst,QString path,int lid,bool f,int x,int y,QWidget * pare
     meteorControls->addWidget(meteorShower);
     meteorControls->addWidget(new QLabel(tr("Height")));
     meteorControls->addWidget(meteorHeight);
+    meteorControls->addWidget(meteorForecast);
     meteorControls->addStretch();
     meteorControls->addWidget(l_dst);
     meteorControls->addWidget(l_dist);
@@ -4692,11 +4704,13 @@ void HvTxW::SetDistUnit(bool f_)
 }
 void HvTxW::CalcDistance()
 {
-    const int showerIndex = meteorShower->currentIndex()-1;
+    const QString showerCode = meteorShower->currentData().toString();
+    const bool sporadic = showerCode == QLatin1String("sporadic");
+    const bool automatic = showerCode == QLatin1String("auto");
     meteorShower->setToolTip(tr("Meteor shower")+" — "+meteorShower->currentText());
-    meteorHeight->setEnabled(showerIndex >= 0);
-    meteorHeight->setToolTip(showerIndex >= 0 ? tr("Height of the reflecting trail above the Earth.")
-                                             : tr("Select a shower to set its trail height."));
+    meteorHeight->setEnabled(!sporadic);
+    meteorHeight->setToolTip(sporadic ? tr("Select a shower to set its trail height.")
+                                     : tr("Height of the reflecting trail above the Earth."));
 
     const QChar degree(0xB0);
     const QString unavailable = QStringLiteral("NA");
@@ -4710,7 +4724,9 @@ void HvTxW::CalcDistance()
             label->setToolTip(hint);
     };
 
-    if (!f_makros_ready || block_loc || !THvQthLoc.isValidLocator(list_macros.at(1)))
+    const bool valid = f_makros_ready && !block_loc && THvQthLoc.isValidLocator(list_macros.at(1));
+    meteorForecast->setEnabled(valid);
+    if (!valid)
     {
         s_dist = "NA";
         s_beam = "NA";
@@ -4738,40 +4754,62 @@ void HvTxW::CalcDistance()
     l_beam->setText(s_beam+degree);
     reverseAzimuth->setText(QString::number(reverseAz)+degree);
 
-    if (showerIndex < 0)
+    // HvQthLoc returns west-positive longitudes.
+    const MeteorScatter::Path path = {{lat1,-lon1},{lat2,-lon2}};
+    const int height = meteorHeight->value();
+    MeteorScatter::Forecast forecast;
+    if (!sporadic)
+        forecast = MeteorScatter::forecast(path,pointingUtc,MeteorScatter::findShower(showerCode),height);
+    const auto &aim = forecast.pointing;
+    if (sporadic || (automatic && aim.status != MeteorScatter::Status::Found))
     {
         const QTime utc = pointingUtc.time();
         const double utcHours = utc.hour()+utc.minute()/60.0;
-        const auto aim = THvQthLoc.getElAndHot(utcHours,distKm,az,reverseAz,lon1,lat1,lon2,lat2);
-        const QString branch = aim.hotA ? "A " : "B ";
-        const QString elevation = QString::number(aim.elevation)+degree;
-        setPointing(branch+QString::number(aim.localAzimuth)+degree,elevation,
-                    branch+QString::number(aim.remoteAzimuth)+degree,elevation,
+        const auto estimate = THvQthLoc.getElAndHot(utcHours,distKm,az,reverseAz,lon1,lat1,lon2,lat2);
+        const QString branch = estimate.hotA ? "A " : "B ";
+        const QString elevation = QString::number(estimate.elevation)+degree;
+        if (automatic) meteorShower->setToolTip(tr("Automatic shower: sporadic meteors."));
+        setPointing(branch+QString::number(estimate.localAzimuth)+degree,elevation,
+                    branch+QString::number(estimate.remoteAzimuth)+degree,elevation,
                     tr("Estimated pointing for sporadic meteors."));
         return;
     }
 
-    // HvQthLoc returns west-positive longitudes.
-    const int height = meteorHeight->value();
-    const auto aim = MeteorScatter::calculate(lat1,-lon1,lat2,-lon2,pointingUtc,
-                                               MeteorScatter::showers[showerIndex],height);
     if (aim.status == MeteorScatter::Status::Found)
     {
+        const QString name = tr(forecast.shower->name);
+        meteorShower->setToolTip(name);
         setPointing(QString::number(qRound(aim.fromLocal.azimuth)%360)+degree,
                     QString::number(aim.fromLocal.elevation,'f',1)+degree,
                     QString::number(qRound(aim.fromRemote.azimuth)%360)+degree,
                     QString::number(aim.fromRemote.elevation,'f',1)+degree,
-                    tr("Both directions aim at the same reflection point at %1 km. Updated every minute (UTC).").arg(height));
+                    tr("%1. Same reflection point at %2 km for both stations. Updated every minute (UTC).")
+                    .arg(name).arg(height));
         return;
     }
 
     QString reason = tr("No compatible reflection above both horizons at this time.");
     if (aim.status == MeteorScatter::Status::OutsideSeason)
-        reason = tr("The selected shower is outside its usual activity dates.");
+        reason = tr("The selected shower is outside its annual season.");
     else if (aim.status == MeteorScatter::Status::NoSharedHorizon)
         reason = tr("A trail at %1 km cannot be above both stations' horizons.").arg(height);
     setPointing(unavailable,unavailable,unavailable,unavailable,reason);
 }
+
+void HvTxW::ShowMeteorPlanner()
+{
+    const QString localGrid = list_macros.at(1);
+    const QString remoteGrid = LeHisLoc->getText();
+    const QString local = THvQthLoc.CorrectLocator(localGrid);
+    const QString remote = THvQthLoc.CorrectLocator(remoteGrid);
+    const MeteorScatter::Path path = {{THvQthLoc.getLat(local),-THvQthLoc.getLon(local)},
+                                      {THvQthLoc.getLat(remote),-THvQthLoc.getLon(remote)}};
+    if (meteorPlanner) meteorPlanner->close();
+    meteorPlanner = new HvMeteorPlanner(path,localGrid,remoteGrid,meteorHeight->value(),
+                                       meteorShower->currentData().toString(),[this] { return pointingUtc; },this);
+    meteorPlanner->show();
+}
+
 void HvTxW::SetDecodeInProgresPskRep(bool f)
 {
     //only JTMS FSK441 FSK315 ISCAT-A ISCAT-B JT6M JT65ABC PI4

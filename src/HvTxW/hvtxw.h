@@ -7,12 +7,14 @@
 
 #include <QWidget>
 #include <QDateTime>
+#include <QPointer>
 #include <QSet>
 
 #include <QLabel>
 #include "../config_str_all.h"
 class QComboBox;
 class QSpinBox;
+class HvMeteorPlanner;
 class HvLabAutoSeq : public QLabel
 {
     Q_OBJECT
@@ -600,6 +602,7 @@ private:
     bool f_nosave;
 
     void CalcDistance();
+    void ShowMeteorPlanner();
     HvQthLoc THvQthLoc;
     bool block_loc;
     bool block_call;
@@ -613,6 +616,8 @@ private:
     QLabel *reverseHotAzimuth;
     QComboBox *meteorShower;
     QSpinBox *meteorHeight;
+    QPushButton *meteorForecast;
+    QPointer<HvMeteorPlanner> meteorPlanner;
     QDateTime pointingUtc;
     QLabel *l_loc_from_db;
     QWidget *dfMemoryPanel;

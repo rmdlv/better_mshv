@@ -103,7 +103,7 @@ int main(int argc, char ** argv)
     bool f_once = true;
     int time_ms = 3000;
     splash = new QSplashScreen(QPixmap(":/pic/mshv_splash.png"));
-    QLabel *label = new QLabel(app.translate("main","Software version")+" "+(QString)VER_MS);
+    QLabel *label = new QLabel(app.translate("main","Software version")+" "+(QString)BETTER_VERSION);
     label->setStyleSheet("QLabel {color :rgb(158, 204, 241); font: 10pt;}");
     QVBoxLayout *vl = new QVBoxLayout();
     vl->setContentsMargins (5, 22, 5, 5);

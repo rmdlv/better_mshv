@@ -3,25 +3,35 @@
  */
 #include "hvmeteorscatter.h"
 
+#include <algorithm>
 #include <cmath>
 #include <QCoreApplication>
 
 namespace MeteorScatter
 {
-// IMO 2026 calendar, tables 5 and 6. Dates are recurring activity windows.
-// The radiant drift is approximated in degrees per degree of solar longitude.
-// https://www.imo.net/files/meteor-shower/cal2026.pdf#page=25
+// IMO working list (peak and radiant) and Stellarium's generic shower catalog
+// (season limits, radiant drift and activity slopes). Positions use J2000.
+// https://www.imo.net/files/data/calendar/cal2027.pdf#page=25
+// https://github.com/Stellarium/stellarium/blob/master/plugins/MeteorShowers/resources/MeteorShowers.json
 const Shower showers[showerCount] = {
-    {"GEM", QT_TRANSLATE_NOOP("HvTxW", "Geminids"),              1204, 1220, 262.20, 112.0,  33.0, 1.00, -0.07, 35.0},
-    {"QUA", QT_TRANSLATE_NOOP("HvTxW", "Quadrantids"),           1228,  112, 283.15, 230.0,  49.0, 0.60, -0.20, 41.0},
-    {"LYR", QT_TRANSLATE_NOOP("HvTxW", "Lyrids"),                 414,  430,  32.32, 271.0,  34.0, 1.10,  0.00, 49.0},
-    {"ETA", QT_TRANSLATE_NOOP("HvTxW", "Eta Aquariids"),          419,  528,  45.50, 338.0,  -1.0, 0.90,  0.40, 66.0},
-    {"SDA", QT_TRANSLATE_NOOP("HvTxW", "Southern Delta Aquariids"),712,  823, 128.00, 340.0, -16.0, 0.75,  0.25, 41.0},
-    {"PER", QT_TRANSLATE_NOOP("HvTxW", "Perseids"),               717,  824, 140.00,  48.0,  58.0, 1.45,  0.25, 59.0},
-    {"ORI", QT_TRANSLATE_NOOP("HvTxW", "Orionids"),              1002, 1107, 208.00,  95.0,  16.0, 0.65,  0.10, 66.0},
-    {"LEO", QT_TRANSLATE_NOOP("HvTxW", "Leonids"),               1106, 1130, 235.27, 152.0,  22.0, 0.60, -0.25, 71.0},
-    {"URS", QT_TRANSLATE_NOOP("HvTxW", "Ursids"),                1217, 1226, 270.70, 217.0,  76.0, 0.00, -0.30, 33.0}
+    {"GEM", QT_TRANSLATE_NOOP("HvTxW", "Geminids"),                 251, 262.20, 268, 112,  33, 1.15, -0.16, 35, 150, 0.39, 0.72},
+    {"QUA", QT_TRANSLATE_NOOP("HvTxW", "Quadrantids"),              275, 283.15, 292, 230,  49, 0.56, -0.25, 41, 100, 1.80, 1.80},
+    {"LYR", QT_TRANSLATE_NOOP("HvTxW", "Lyrids"),                    23,  32.32,  40, 271,  34, 0.66,  0.02, 49,  18, 0.22, 0.22},
+    {"ETA", QT_TRANSLATE_NOOP("HvTxW", "Eta Aquariids"),             28,  45.50,  66, 338,  -1, 0.92,  0.37, 66,  50, 0.08, 0.08},
+    {"SDA", QT_TRANSLATE_NOOP("HvTxW", "Southern Delta Aquariids"), 109, 128.00, 150, 340, -16, 0.75,  0.21, 41,  25, 0.091,0.091},
+    {"PER", QT_TRANSLATE_NOOP("HvTxW", "Perseids"),                 114, 140.00, 151,  48,  58, 1.40,  0.26, 59, 100, 0.20, 0.20},
+    {"ORI", QT_TRANSLATE_NOOP("HvTxW", "Orionids"),                 188, 208.00, 225,  95,  16, 1.03, -0.05, 66,  20, 0.12, 0.12},
+    {"LEO", QT_TRANSLATE_NOOP("HvTxW", "Leonids"),                  223, 235.27, 248, 152,  22, 0.99, -0.36, 71,  15, 0.39, 0.39},
+    {"URS", QT_TRANSLATE_NOOP("HvTxW", "Ursids"),                   264, 270.70, 274, 217,  76, 0.05, -0.31, 33,  10, 0.61, 0.61},
+    {"ARI", QT_TRANSLATE_NOOP("HvTxW", "Daytime Arietids"),           52,  76.70,  93,  44,  24, 1.05,  0.28, 38,  30, 0.10, 0.10}
 };
+
+const Shower *findShower(const QString &code)
+{
+    for (const auto &shower : showers)
+        if (code == QLatin1String(shower.code)) return &shower;
+    return nullptr;
+}
 
 namespace
 {
@@ -29,6 +39,19 @@ constexpr double radians = 3.14159265358979323846/180.0;
 constexpr double earthRadius = 6378.2064;
 constexpr double earthGravity = 398600.4418; // km^3/s^2
 constexpr double earthRotation = 7.292115e-5; // rad/s
+constexpr double millisecondsPerDay = 86400000.0;
+constexpr double j2000FromUnix = 10957.5;
+
+double daysAt(const QDateTime &time)
+{
+    return time.toMSecsSinceEpoch()/millisecondsPerDay-j2000FromUnix;
+}
+
+double wrapDegrees(double angle)
+{
+    const double wrapped = std::fmod(angle,360.0);
+    return wrapped < 0.0 ? wrapped+360.0 : wrapped;
+}
 
 struct Vector
 {
@@ -43,26 +66,39 @@ struct Vector
 
 Vector position(double latitude, double longitude)
 {
-    return {std::cos(latitude)*std::cos(longitude), std::cos(latitude)*std::sin(longitude), std::sin(latitude)};
+    return {std::cos(latitude)*std::cos(longitude),std::cos(latitude)*std::sin(longitude),std::sin(latitude)};
 }
 
-double solarLongitude(double centuries)
+double solarLongitude(double days)
 {
-    const double t = centuries;
+    const double t = days/36525.0;
     const double mean = 280.46646+(36000.76983+0.0003032*t)*t;
     const double anomaly = std::remainder(357.52911+(35999.05029-0.0001537*t)*t,360.0)*radians;
     const double equation = (1.914602-(0.004817+0.000014*t)*t)*std::sin(anomaly)
                             +(0.019993-0.000101*t)*std::sin(2.0*anomaly)+0.000289*std::sin(3.0*anomaly);
-    // The catalog uses the J2000 ecliptic.
+    // Keep this unwrapped for the inverse calculation. The catalog uses the J2000 ecliptic.
     return mean+equation-(1.397+0.00031*t)*t;
 }
 
-Vector radiantDirection(double days, const Shower &shower)
+QDateTime timeAtLongitude(double target, double nearbyDays)
+{
+    double before = nearbyDays-370.0;
+    double after = nearbyDays+370.0;
+    for (int i = 0; i < 36; ++i)
+    {
+        const double middle = (before+after)*0.5;
+        if (solarLongitude(middle) < target) before = middle;
+        else after = middle;
+    }
+    const double unixDays = (before+after)*0.5+j2000FromUnix;
+    return QDateTime::fromMSecsSinceEpoch(qRound64(unixDays*millisecondsPerDay),Qt::UTC);
+}
+
+Vector radiantDirection(double days, double fromPeak, const Shower &shower)
 {
     const double t = days/36525.0;
-    const double drift = std::remainder(solarLongitude(t)-shower.peakSolarLongitude,360.0);
-    double ra = (shower.rightAscension+drift*shower.rightAscensionDrift)*radians;
-    double dec = (shower.declination+drift*shower.declinationDrift)*radians;
+    double ra = (shower.rightAscension+fromPeak*shower.rightAscensionDrift)*radians;
+    double dec = (shower.declination+fromPeak*shower.declinationDrift)*radians;
 
     // Precess J2000 equatorial coordinates to the mean equator of date.
     const double zeta = (2306.2181+(0.30188+0.017998*t)*t)*t*radians/3600.0;
@@ -74,9 +110,8 @@ Vector radiantDirection(double days, const Shower &shower)
     ra = std::atan2(a,b)+z;
     dec = std::atan2(c,std::hypot(a,b));
 
-    // Rotate from the celestial frame to Earth-fixed coordinates.
     const double sidereal = 280.46061837+360.98564736629*days+(0.000387933-t/38710000.0)*t*t;
-    return position(dec, ra-std::remainder(sidereal,360.0)*radians);
+    return position(dec,ra-std::remainder(sidereal,360.0)*radians);
 }
 
 struct Reflection
@@ -91,11 +126,18 @@ struct Reflection
         const double vertical = radiant.dot(up);
         const Vector horizontal = radiant-up*vertical;
         const double horizontalLength = std::sqrt(horizontal.dot(horizontal));
-        if (horizontalLength < 1e-12) return radiant;
-        const double zenith = std::atan2(horizontalLength,vertical);
-        const double apparent = zenith-2.0*std::atan(zenithAttraction*std::tan(zenith/2.0));
-        const Vector rotation = {-up.y,up.x,0.0};
-        return up*std::cos(apparent)+horizontal*(std::sin(apparent)/horizontalLength)+rotation*rotationOverSpeed;
+        const Vector rotation = Vector{-up.y,up.x,0.0}*rotationOverSpeed;
+        if (horizontalLength < 1e-12) return radiant+rotation;
+
+        // Invert z_geocentric = z_apparent + 2 atan(k * tan(z_apparent/2)).
+        // The positive quadratic root keeps a radiant near the nadir below the horizon.
+        const double s = std::sqrt(std::max(0.0,(1.0-vertical)*0.5));
+        const double c = (1.0+zenithAttraction)*std::sqrt(std::max(0.0,(1.0+vertical)*0.5));
+        const double tangent = 2.0*s/(c+std::sqrt(c*c+4.0*zenithAttraction*s*s));
+        const double tangentSquared = tangent*tangent;
+        const double normalization = 1.0+tangentSquared;
+        return up*((1.0-tangentSquared)/normalization)
+               +horizontal*(2.0*tangent/(normalization*horizontalLength))+rotation;
     }
 
     double residual(Vector up) const
@@ -107,48 +149,46 @@ struct Reflection
     }
 };
 
-Direction anglesAt(Vector point, Vector station, double longitude, double horizon)
+Direction anglesFrom(Vector look, Vector station, double longitude)
 {
-    const Vector look = point-station*horizon;
     const Vector east = {-std::sin(longitude),std::cos(longitude),0.0};
     const Vector north = {-station.z*std::cos(longitude),-station.z*std::sin(longitude),
                           std::hypot(station.x,station.y)};
     const double n = north.dot(look);
     const double e = east.dot(look);
-    const double azimuth = std::fmod(std::atan2(e,n)/radians+360.0,360.0);
+    const double azimuth = wrapDegrees(std::atan2(e,n)/radians);
     const double elevation = std::atan2(station.dot(look),std::hypot(n,e))/radians;
     return {azimuth,elevation};
 }
-}
 
-Pointing calculate(double latitude, double longitude, double otherLatitude, double otherLongitude,
-                   const QDateTime &time, const Shower &shower, int heightKm)
+Pointing calculate(const Path &path, Vector station, Vector other, Vector radiant,
+                   double entrySpeed, int heightKm)
 {
-    const QDateTime utc = time.toUTC();
-    const int monthDay = utc.date().month()*100+utc.date().day();
-    const bool afterStart = monthDay >= shower.startMonthDay;
-    const bool beforeEnd = monthDay <= shower.endMonthDay;
-    const bool active = shower.startMonthDay <= shower.endMonthDay ? afterStart && beforeEnd : afterStart || beforeEnd;
-    if (!active) return {Status::OutsideSeason,{},{}};
-
     const double trailRadius = earthRadius+heightKm;
     const double horizon = earthRadius/trailRadius;
-    const Vector station = position(latitude*radians,longitude*radians);
-    const Vector other = position(otherLatitude*radians,otherLongitude*radians);
     if (station.dot(other) <= 2.0*horizon*horizon-1.0)
-        return {Status::NoSharedHorizon,{},{}};
-    const auto bothAngles = [&](Vector point) -> Pointing {
-        return {Status::Found,anglesAt(point,station,longitude*radians,horizon),
-                              anglesAt(point,other,otherLongitude*radians,horizon)};
-    };
+        return {Status::NoSharedHorizon,{},{},0.0};
+
     const Vector middle = (station+other).unit();
     const double stationAlongMiddle = middle.dot(station);
-    const double days = utc.toMSecsSinceEpoch()/86400000.0-10957.5;
-    const double speed = shower.entrySpeed;
-    const double geocentricSpeed = std::sqrt(speed*speed-2.0*earthGravity/trailRadius);
-    const Reflection reflection = {station,other,radiantDirection(days,shower),horizon,
-                                   (speed-geocentricSpeed)/(speed+geocentricSpeed),
-                                   earthRotation*trailRadius/speed};
+    const double geocentricSpeed = std::sqrt(entrySpeed*entrySpeed-2.0*earthGravity/trailRadius);
+    const Reflection reflection = {station,other,radiant,horizon,
+                                   (entrySpeed-geocentricSpeed)/(entrySpeed+geocentricSpeed),
+                                   earthRotation*trailRadius/entrySpeed};
+    const auto bothAngles = [&](Vector point) -> Pointing {
+        const Vector localLook = point-station*horizon;
+        const Vector remoteLook = point-other*horizon;
+        const double r1 = std::sqrt(localLook.dot(localLook));
+        const double r2 = std::sqrt(remoteLook.dot(remoteLook));
+        const double rMid = std::sqrt(1.0+horizon*horizon-2.0*horizon*stationAlongMiddle);
+        // Projected influx times the underdense echo range term, relative to the midpoint.
+        const double projection = std::max(0.0,reflection.directionAt(point).unit().dot(point));
+        const double rangeWeight = 2.0*rMid*rMid*rMid/(r1*r2*(r1+r2));
+        return {Status::Found,anglesFrom(localLook,station,path.local.longitude*radians),
+                              anglesFrom(remoteLook,other,path.remote.longitude*radians),
+                              projection*rangeWeight};
+    };
+
     const double atMiddle = reflection.residual(middle);
     if (std::abs(atMiddle) < 1e-10 && reflection.directionAt(middle).dot(middle) > 0.0)
         return bothAngles(middle);
@@ -172,6 +212,7 @@ Pointing calculate(double latitude, double longitude, double otherLatitude, doub
         const double limit = std::acos(horizon/std::hypot(stationAlongMiddle,lateral))
                              -std::atan2(lateral,stationAlongMiddle);
         if (limit <= 1e-10) return;
+
         constexpr int subdivisions = 24;
         double previous = atMiddle;
         for (int i = 1; i <= subdivisions; ++i)
@@ -207,11 +248,62 @@ Pointing calculate(double latitude, double longitude, double otherLatitude, doub
 
     for (int heading = 0; heading < 360; heading += 2)
         search(heading*radians);
-    if (!found) return {Status::NoReflection,{},{}};
+    if (!found) return {Status::NoReflection,{},{},0.0};
     const double coarseHeading = bestHeading;
     for (int i = -10; i <= 10; ++i)
         search(coarseHeading+i*0.2*radians);
 
     return bothAngles(bestPoint);
+}
+
+Forecast evaluate(const Path &path, double days, double longitude, const Shower &shower, int heightKm)
+{
+    Forecast result;
+    result.shower = &shower;
+    const double fromStart = wrapDegrees(longitude-shower.startSolarLongitude);
+    const double length = wrapDegrees(shower.endSolarLongitude-shower.startSolarLongitude);
+    if (fromStart > length) return result;
+
+    const double fromPeak = fromStart-wrapDegrees(shower.peakSolarLongitude-shower.startSolarLongitude);
+    const double slope = fromPeak < 0.0 ? shower.riseSlope : shower.fallSlope;
+    result.zhr = shower.peakZhr*std::pow(10.0,-slope*std::abs(fromPeak));
+    const Vector radiant = radiantDirection(days,fromPeak,shower);
+    const Vector local = position(path.local.latitude*radians,path.local.longitude*radians);
+    const Vector remote = position(path.remote.latitude*radians,path.remote.longitude*radians);
+    result.localRadiant = anglesFrom(radiant,local,path.local.longitude*radians);
+    result.remoteRadiant = anglesFrom(radiant,remote,path.remote.longitude*radians);
+    result.pointing = calculate(path,local,remote,radiant,shower.entrySpeed,heightKm);
+    return result;
+}
+}
+
+Forecast forecast(const Path &path, const QDateTime &time, const Shower *shower, int heightKm)
+{
+    if (!time.isValid()) return {};
+    const double days = daysAt(time);
+    const double longitude = solarLongitude(days);
+    if (shower) return evaluate(path,days,longitude,*shower,heightKm);
+
+    Forecast best;
+    for (const auto &candidate : showers)
+    {
+        const Forecast current = evaluate(path,days,longitude,candidate,heightKm);
+        if (current.score() > best.score() ||
+            (current.score() == best.score() && current.zhr > best.zhr))
+            best = current;
+    }
+    return best;
+}
+
+Season season(const QDateTime &time, const Shower &shower)
+{
+    if (!time.isValid()) return {};
+    const double days = daysAt(time);
+    const double longitude = solarLongitude(days);
+    const double fromStart = wrapDegrees(longitude-shower.startSolarLongitude);
+    const double length = wrapDegrees(shower.endSolarLongitude-shower.startSolarLongitude);
+    const double start = longitude-fromStart+(fromStart > length ? 360.0 : 0.0);
+    const double peak = start+wrapDegrees(shower.peakSolarLongitude-shower.startSolarLongitude);
+    return {timeAtLongitude(start,days),timeAtLongitude(peak,days),timeAtLongitude(start+length,days)};
 }
 }

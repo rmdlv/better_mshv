@@ -2356,6 +2356,30 @@ Max Time or Max Periods</source>
         <source>Select an MSK144 decode received on the current frequency.</source>
         <translation>Выбери декод MSK144, принятый на текущей частоте.</translation>
     </message>
+    <message>
+        <source>Automatic shower</source>
+        <translation>Автовыбор</translation>
+    </message>
+    <message>
+        <source>Daytime Arietids</source>
+        <translation>Дневные Ариетиды</translation>
+    </message>
+    <message>
+        <source>Forecast</source>
+        <translation>Прогноз</translation>
+    </message>
+    <message>
+        <source>Automatic shower: sporadic meteors.</source>
+        <translation>Автовыбор использует спорадические метеоры.</translation>
+    </message>
+    <message>
+        <source>%1. Same reflection point at %2 km for both stations. Updated every minute (UTC).</source>
+        <translation>%1. Обе станции наведены на одну точку отражения на высоте %2 км. Обновляется каждую минуту по UTC.</translation>
+    </message>
+    <message>
+        <source>The selected shower is outside its annual season.</source>
+        <translation>Сейчас вне сезона выбранного потока.</translation>
+    </message>
 </context>
 <context>
     <name>HvTxtColor</name>
@@ -4217,6 +4241,115 @@ Please in Sound Settings choose other</source>
     <message>
         <source>Restored the saved correction of %1 ms.</source>
         <translation>Восстановлена сохранённая поправка %1 мс.</translation>
+    </message>
+</context>
+<context>
+    <name>HvMeteorPlanner</name>
+    <message>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>Meteor scatter forecast</source>
+        <translation>Метеопрогноз для радиосвязи</translation>
+    </message>
+    <message>
+        <source>Shower</source>
+        <translation>Метеорный поток</translation>
+    </message>
+    <message>
+        <source>All showers</source>
+        <translation>Все потоки</translation>
+    </message>
+    <message>
+        <source>Forecast time in UTC</source>
+        <translation>Время прогноза по UTC</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Сейчас</translation>
+    </message>
+    <message>
+        <source>Station</source>
+        <translation>Станция</translation>
+    </message>
+    <message>
+        <source>Radiant Az / El</source>
+        <translation>Радиант · азимут / элевация</translation>
+    </message>
+    <message>
+        <source>Antenna Az / El</source>
+        <translation>Антенна · азимут / элевация</translation>
+    </message>
+    <message>
+        <source>Daily meteor scatter forecast in UTC</source>
+        <translation>Метеопрогноз на сутки по UTC</translation>
+    </message>
+    <message>
+        <source>The curve compares conditions within this day. Click to inspect a time in UTC.</source>
+        <translation>График сравнивает условия в течение суток. Нажми на него, чтобы выбрать время.</translation>
+    </message>
+    <message>
+        <source>Reflecting layer at %1 km</source>
+        <translation>Высота отражающего слоя %1 км</translation>
+    </message>
+    <message>
+        <source>%1 · estimated ZHR %2</source>
+        <translation>%1 · расчётный ZHR %2</translation>
+    </message>
+    <message>
+        <source> · no shared horizon at this height</source>
+        <translation> · на этой высоте нет общей зоны видимости</translation>
+    </message>
+    <message>
+        <source> · no compatible reflection</source>
+        <translation> · геометрия отражения недоступна</translation>
+    </message>
+    <message>
+        <source>%1 · outside the annual season</source>
+        <translation>%1 · вне сезона</translation>
+    </message>
+    <message>
+        <source>No active showers at this time.</source>
+        <translation>На это время нет активных потоков.</translation>
+    </message>
+    <message>
+        <source>ZHR is the modeled visual meteor rate for a radiant at the zenith.</source>
+        <translation>ZHR — расчётное число видимых метеоров за час при радианте в зените.</translation>
+    </message>
+    <message>
+        <source>Season</source>
+        <translation>Сезон</translation>
+    </message>
+    <message>
+        <source>Next shower · %1</source>
+        <translation>Ближайший поток · %1</translation>
+    </message>
+    <message>
+        <source>%1  %2 – %3 UTC
+Nominal peak %4 UTC</source>
+        <translation>%1  %2 – %3 UTC
+Расчётный максимум %4 UTC</translation>
+    </message>
+    <message>
+        <source>Calculating the day in UTC…</source>
+        <translation>Расчёт прогноза на сутки…</translation>
+    </message>
+    <message>
+        <source>Suggested window %1 UTC · %2</source>
+        <translation>Расчётное окно %1 UTC · %2</translation>
+    </message>
+    <message>
+        <source>The samples around the daily maximum with at least half its modeled score.</source>
+        <translation>В этом окне расчётные условия достигают хотя бы половины максимума за сутки.</translation>
+    </message>
+    <message>
+        <source>Go to %1</source>
+        <translation>К %1</translation>
+    </message>
+    <message>
+        <source>No compatible shower reflection on this date.</source>
+        <translation>На эту дату расчёт не находит окна отражения от потоков.</translation>
     </message>
 </context>
 </TS>
